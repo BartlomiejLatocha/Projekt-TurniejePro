@@ -138,6 +138,7 @@ Szczegóły: [CONTRIBUTING.md](CONTRIBUTING.md).
 - API: [Swagger / OpenAPI](#dokumentacja-api-swagger--openapi) (po lokalnym uruchomieniu API)
 - Wdrożenie: instrukcja zostanie dodana w ramach zadania FE-10.2
 - Kontrakty API: [docs/api-contracts.md](docs/api-contracts.md).
+- Opłata wpisowa i PayPal (sandbox, testowanie bez prawdziwych pieniędzy): [docs/payments.md](docs/payments.md).
 
 ## Dokumentacja API (Swagger / OpenAPI)
 

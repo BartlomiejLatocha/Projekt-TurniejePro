@@ -92,7 +92,7 @@ Nazwy polityk są stałymi w `TurniejePro.Api/Auth/Policies.cs`. Rejestracja pol
 | `ManageTournament` | organizator turnieju albo `Admin` | `IAuthorizationService` + zasób `Tournament` |
 | `EnterResults` | organizator turnieju meczu albo `Admin` | `IAuthorizationService` + zasób `Tournament` |
 | `ManageTeam` | kapitan drużyny, organizator jej turnieju albo `Admin` | `IAuthorizationService` + zasób `Team` |
-| `PayEntryFee` | kapitan drużyny | `IAuthorizationService` + zasób `Team` |
+| `PayEntryFee` | kapitan drużyny | `IAuthorizationService` + zasób `Team` (endpointy płatności: [payments.md](payments.md#kontrakt-api)) |
 
 Politykę nazywamy od **czynności**, nie od roli. `EnterResults` ma dziś to samo wymaganie co `ManageTournament`, ale jest osobną polityką: jeśli kiedyś kapitan będzie mógł zgłaszać wyniki, zmienia się jedno miejsce.
 
@@ -238,7 +238,7 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | Testy 401/403 dla cudzych zasobów | zrobione | TA-14.2.4 (KAN-286) |
 | Widoczność akcji w UI według `OrganizerId`/`CaptainId` | do zrobienia | TA-14.2.5 |
 | `ContactEmail` tylko dla uprawnionych | do zrobienia | do dopisania w Jirze |
-| `PayEntryFee` | do zrobienia | epik „Opłata wpisowa przez PayPal” |
+| `PayEntryFee` | do zrobienia; ustalenia i kontrakt w [payments.md](payments.md) | KAN-299, KAN-306 |
 
 ## Historia decyzji
 
