@@ -79,7 +79,7 @@ Typ: `PagedResponse<T>` z `TurniejePro.Contracts.Common`. Parametry zapytania: `
 
 ### Format błędu
 
-Każda odpowiedź błędu (400, 401, 403, 404, 409, 500) ma typ `application/problem+json` i polski `title`. Tytuł jest krótki i ogólny, a komunikat dla użytkownika jest w `detail`. Blazor wyświetla `detail`, a gdy go nie ma, listę z `errors`.
+Każda odpowiedź błędu (400, 401, 403, 404, 409, 500, 502) ma typ `application/problem+json` i polski `title`. Tytuł jest krótki i ogólny, a komunikat dla użytkownika jest w `detail`. Blazor wyświetla `detail`, a gdy go nie ma, listę z `errors`.
 
 Błąd walidacji modelu (atrybuty DataAnnotations):
 
@@ -114,6 +114,7 @@ Logika domenowa zgłasza błędy wyjątkami z `TurniejePro.Domain.Exceptions`. K
 | `NotFoundException` | szukany obiekt nie istnieje (np. mecz w turnieju) | `404` | Nie znaleziono zasobu |
 | `ConflictException` (także `ScheduleAlreadyExistsException`, `MatchResultConflictException`) | operacja sprzeczna z bieżącym stanem danych | `409` | Konflikt z bieżącym stanem danych |
 | `BusinessRuleException` | żądanie łamie regułę biznesową (np. remis w pucharze, zmiana rozpoczętego turnieju) | `400` | Operacja niedozwolona |
+| `PaymentProviderException` | PayPal odmówił operacji albo nie odpowiada | `502` | Płatność chwilowo niedostępna |
 | `ArgumentException` (i pochodne) | encja odrzuca błędne dane (np. pusta nazwa, numer koszulki spoza 1–99) | `400` | Nieprawidłowe dane |
 | każdy inny | błąd w kodzie | `500` | Wystąpił nieoczekiwany błąd serwera |
 
