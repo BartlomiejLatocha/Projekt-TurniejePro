@@ -118,7 +118,7 @@ Sekcja `PayPal` w `appsettings.json` API:
 
 | Klucz | Development | Gdzie |
 |---|---|---|
-| `PayPal:Mode` | `Fake` (domyślnie) albo `Sandbox` | `appsettings.Development.json` |
+| `PayPal:Mode` | `Fake` (domyślnie) albo `Sandbox` | `appsettings.json` (`Fake`), `Sandbox` włączamy w User Secrets |
 | `PayPal:BaseUrl` | `https://api-m.sandbox.paypal.com` | `appsettings.json` |
 | `PayPal:ClientId` | z aplikacji sandbox | User Secrets |
 | `PayPal:Secret` | z aplikacji sandbox | **tylko** User Secrets, nigdy w repozytorium |
@@ -128,7 +128,31 @@ Zabezpieczenia:
 
 - W trybie `Sandbox` API **odmawia startu**, jeśli `BaseUrl` nie wskazuje sandboxa (`api-m.sandbox.paypal.com`). Pomyłkowe użycie produkcyjnego PayPala jest więc niemożliwe.
 - W trybie `Fake` żadne żądanie nie wychodzi do internetu.
+- W trybie `Sandbox` brak `ClientId` albo `Secret` też zatrzymuje start z komunikatem, gdzie je ustawić.
+- `Currency` musi być `PLN`.
 - Kod rozmawia z PayPalem tylko przez interfejs `IPayPalClient` (utworzenie zamówienia, potwierdzenie, zwrot). Ma on dwie implementacje: prawdziwą (`HttpClient`, token OAuth 2.0 *client credentials* trzymany w pamięci do wygaśnięcia) i atrapę.
+
+### Stan wdrożenia (KAN-288)
+
+| Element | Plik |
+|---|---|
+| Opcje i walidacja przy starcie | `src/TurniejePro.API/Payments/PayPalOptions.cs` |
+| Interfejs i modele | `src/TurniejePro.Domain/Payments/IPayPalClient.cs` |
+| Prawdziwy klient (sandbox) | `src/TurniejePro.API/Payments/PayPalClient.cs`, cache tokenu `PayPalAccessTokenCache.cs`, kwoty `PayPalMoney.cs` |
+| Atrapa (tryb `Fake`, w pamięci) | `src/TurniejePro.API/Payments/FakePayPalClient.cs` |
+| Rejestracja w DI | `PaymentsServiceCollectionExtensions.AddPayPal` (w `Program.cs`) |
+| `GET /api/v1/payments/config` | `src/TurniejePro.API/Controllers/PaymentsController.cs` |
+| Błąd operatora → `502` | `PaymentProviderException` w `DomainExceptionHandler` |
+| Testy | `tests/TurniejePro.Tests/PayPalConfigurationTests.cs`, `PayPalClientTests.cs` (poziomy A i B) |
+
+Szczegóły klienta:
+
+- Każde żądanie zmieniające stan ma nagłówek `PayPal-Request-Id` równy `Id` płatności, więc ponowione kliknięcie nie utworzy drugiego zamówienia, pobrania ani zwrotu.
+- Gdy PayPal odpowie `ORDER_ALREADY_CAPTURED`, klient odczytuje zamówienie i zwraca jego stan zamiast błędu.
+- Kwota idzie do PayPala jako tekst z kropką (`5000` groszy → `"50.00"`). Zamówienie ma `custom_id` = `Id` drużyny i `invoice_id` = `Id` płatności.
+- Odmowy PayPala i błędy sieci kończą się `PaymentProviderException` (`502`) z polskim komunikatem; techniczna odpowiedź PayPala trafia tylko do logów.
+
+Dla Blazora: gdy `GET /payments/config` zwróci `mode: "Fake"`, zamiast przycisku PayPal pokazujemy zwykły przycisk „Zapłać (tryb testowy)”, który od razu wywołuje `order` i `capture`. `clientId` jest wtedy `null`.
 
 ## Testowanie bez prawdziwych pieniędzy
 

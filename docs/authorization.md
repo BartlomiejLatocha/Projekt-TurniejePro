@@ -131,6 +131,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | `PUT /api/v1/tournaments/{id}/rounds/{round}/date` | `ManageTournament` |
 | `GET /api/v1/tournaments/{id}/standings` | `AllowAnonymous` |
 | `GET /api/v1/tournaments/{id}/export/{csv|pdf}` | `AllowAnonymous` |
+| `GET /api/v1/payments/config` | `AllowAnonymous` (zwraca tylko tryb, publiczny `ClientId` i walutę) |
 
 ## Jak zabezpieczyć nowy endpoint
 
