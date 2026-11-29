@@ -19,6 +19,18 @@ public class Tournament
     public Guid? OrganizerId { get; set; }
     public ScoringRules ScoringRules { get; private set; } = ScoringRules.DefaultCup;
 
+    /// <summary>Domyślna waluta opłaty wpisowej.</summary>
+    public const string DefaultCurrency = "PLN";
+
+    /// <summary>Kwota opłaty wpisowej (0 oznacza turniej bezpłatny).</summary>
+    public decimal EntryFee { get; private set; }
+
+    /// <summary>Waluta opłaty wpisowej (obsługiwana wyłącznie PLN).</summary>
+    public string EntryFeeCurrency { get; private set; } = DefaultCurrency;
+
+    /// <summary>Czy udział w turnieju wymaga wniesienia opłaty wpisowej.</summary>
+    public bool HasEntryFee => EntryFee > 0m;
+
     public ICollection<Team> Teams { get; set; } = new List<Team>();
     public ICollection<Match> Matches { get; set; } = new List<Match>();
     public ICollection<CollectibleToken> Tokens { get; set; } = new List<CollectibleToken>();
@@ -46,7 +58,9 @@ public class Tournament
         DateTimeOffset startsAt,
         int maxTeams,
         Guid? organizerId = null,
-        ScoringRules? scoringRules = null)
+        ScoringRules? scoringRules = null,
+        decimal entryFee = 0m,
+        string entryFeeCurrency = DefaultCurrency)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -58,6 +72,8 @@ public class Tournament
             throw new ArgumentOutOfRangeException(nameof(maxTeams), "Turniej musi dopuszczać co najmniej 2 drużyny.");
         }
 
+        var (validatedFee, normalizedCurrency) = ValidateEntryFee(entryFee, entryFeeCurrency);
+
         Id = Guid.NewGuid();
         Name = name;
         Discipline = string.IsNullOrWhiteSpace(discipline) ? "Ogólna" : discipline;
@@ -67,6 +83,8 @@ public class Tournament
         OrganizerId = organizerId;
         Status = TournamentStatus.Draft;
         ScoringRules = scoringRules ?? ScoringRules.DefaultFor(format);
+        EntryFee = validatedFee;
+        EntryFeeCurrency = normalizedCurrency;
     }
 
     /// <summary>Szkic → Zapisy: drużyny mogą się zgłaszać.</summary>
@@ -195,7 +213,9 @@ public class Tournament
         DateTimeOffset startsAt,
         int maxTeams,
         ScoringRules? scoringRules = null,
-        bool asAdmin = false)
+        bool asAdmin = false,
+        decimal? entryFee = null,
+        string? entryFeeCurrency = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -211,6 +231,10 @@ public class Tournament
         {
             throw new ArgumentOutOfRangeException(nameof(maxTeams), "Turniej musi dopuszczać co najmniej 2 drużyny.");
         }
+
+        var (validatedFee, normalizedCurrency) = ValidateEntryFee(
+            entryFee ?? EntryFee,
+            entryFeeCurrency ?? EntryFeeCurrency);
 
         var changed = new List<string>();
         if (!string.Equals(Name, name, StringComparison.Ordinal))
@@ -245,6 +269,11 @@ public class Tournament
             changed.Add(FieldScoringRules);
         }
 
+        if (validatedFee != EntryFee || !string.Equals(normalizedCurrency, EntryFeeCurrency, StringComparison.Ordinal))
+        {
+            changed.Add(FieldEntryFee);
+        }
+
         EnsureCanChange(changed, asAdmin);
 
         if (changed.Contains(FieldFormat) && Matches.Count > 0)
@@ -276,6 +305,8 @@ public class Tournament
         Format = format;
         StartsAt = startsAt;
         MaxTeams = maxTeams;
+        EntryFee = validatedFee;
+        EntryFeeCurrency = normalizedCurrency;
     }
 
     /// <summary>
@@ -294,6 +325,48 @@ public class Tournament
         ScoringRules = scoringRules;
     }
 
+    /// <summary>
+    /// Zmienia opłatę wpisową turnieju. Organizator może to zrobić tylko w szkicu, administrator w każdym statusie.
+    /// </summary>
+    public void UpdateEntryFee(decimal entryFee, string entryFeeCurrency = DefaultCurrency, bool asAdmin = false)
+    {
+        var (validatedFee, normalizedCurrency) = ValidateEntryFee(entryFee, entryFeeCurrency);
+
+        if (validatedFee != EntryFee || !string.Equals(normalizedCurrency, EntryFeeCurrency, StringComparison.Ordinal))
+        {
+            EnsureCanChange([FieldEntryFee], asAdmin);
+        }
+
+        EntryFee = validatedFee;
+        EntryFeeCurrency = normalizedCurrency;
+    }
+
+    private static (decimal Amount, string Currency) ValidateEntryFee(decimal entryFee, string entryFeeCurrency)
+    {
+        if (entryFee < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(entryFee), "Opłata wpisowa nie może być ujemna.");
+        }
+
+        if (decimal.Round(entryFee, 2) != entryFee)
+        {
+            throw new ArgumentException("Opłata wpisowa może mieć najwyżej dwie cyfry po przecinku.", nameof(entryFee));
+        }
+
+        if (string.IsNullOrWhiteSpace(entryFeeCurrency))
+        {
+            throw new ArgumentException($"Obsługiwana jest wyłącznie waluta {DefaultCurrency}.", nameof(entryFeeCurrency));
+        }
+
+        var normalizedCurrency = entryFeeCurrency.Trim().ToUpperInvariant();
+        if (!string.Equals(normalizedCurrency, DefaultCurrency, StringComparison.Ordinal))
+        {
+            throw new ArgumentException($"Obsługiwana jest wyłącznie waluta {DefaultCurrency}.", nameof(entryFeeCurrency));
+        }
+
+        return (entryFee, normalizedCurrency);
+    }
+
     // Nazwy pól w komunikatach dla użytkownika
     private const string FieldName = "nazwa";
     private const string FieldDiscipline = "dyscyplina";
@@ -301,6 +374,7 @@ public class Tournament
     private const string FieldStartsAt = "termin rozpoczęcia";
     private const string FieldMaxTeams = "limit drużyn";
     private const string FieldScoringRules = "punktacja";
+    private const string FieldEntryFee = "opłata wpisowa";
 
     /// <summary>
     /// Pola, które organizator może zmienić w danym statusie. Szkic: wszystkie.

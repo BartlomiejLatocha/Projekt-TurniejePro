@@ -192,4 +192,71 @@ public class TurniejeProDbContextTests : IDisposable
             Assert.Empty(await context.Database.GetPendingMigrationsAsync());
         }
     }
+
+    [Fact]
+    public async Task CanPersistAndRetrieveTournamentEntryFee()
+    {
+        var tournament = new Tournament(
+            "Turniej Płatny",
+            "Piłka nożna",
+            TournamentFormat.League,
+            DateTimeOffset.UtcNow.AddDays(7),
+            8,
+            entryFee: 125.50m);
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            context.Tournaments.Add(tournament);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            var saved = await context.Tournaments.FirstOrDefaultAsync(t => t.Id == tournament.Id);
+
+            Assert.NotNull(saved);
+            Assert.Equal(125.50m, saved.EntryFee);
+            Assert.Equal("PLN", saved.EntryFeeCurrency);
+            Assert.True(saved.HasEntryFee);
+        }
+    }
+
+    [Fact]
+    public async Task Migration_AddTournamentEntryFee_ShouldAddColumnsWithPlnDefaults()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<TurniejeProDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        var tournamentId = Guid.NewGuid();
+
+        await using (var context = new TurniejeProDbContext(options))
+        {
+            var migrator = context.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261122165428_RemoveTeamIsAccepted");
+
+            await context.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO Tournaments (Id, Name, Discipline, Format, StartsAt, MaxTeams, Status)
+                VALUES ({0}, 'Turniej Bez Opłaty', 'Szachy', 1, '2030-01-01T00:00:00+00:00', 8, 1);
+                """,
+                tournamentId);
+
+            await migrator.MigrateAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(options))
+        {
+            var tournament = await context.Tournaments.FindAsync(tournamentId);
+
+            Assert.NotNull(tournament);
+            Assert.Equal(0m, tournament.EntryFee);
+            Assert.Equal("PLN", tournament.EntryFeeCurrency);
+            Assert.False(tournament.HasEntryFee);
+            Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        }
+    }
 }
