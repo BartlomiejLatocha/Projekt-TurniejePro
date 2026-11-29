@@ -51,6 +51,27 @@ public class Team
 
     public ICollection<Player> Players { get; set; } = new List<Player>();
 
+    /// <summary>Historia prób płatności wpisowego dla tego zgłoszenia.</summary>
+    public ICollection<Payment> Payments { get; set; } = new List<Payment>();
+
+    /// <summary>Czy opłata wpisowa za zgłoszenie została zaksięgowana.</summary>
+    public bool IsPaid => Payments.Any(p => p.Status == PaymentStatus.Completed);
+
+    /// <summary>
+    /// Tworzy nową próbę płatności dla zgłoszenia drużyny (kwota w groszach).
+    /// </summary>
+    public Payment CreatePayment(int amount, string currency = Payment.DefaultCurrency, string? payPalOrderId = null)
+    {
+        if (IsPaid)
+        {
+            throw new BusinessRuleException("Zgłoszenie zostało już opłacone.");
+        }
+
+        var payment = new Payment(Id, amount, currency, payPalOrderId);
+        Payments.Add(payment);
+        return payment;
+    }
+
     /// <summary>Najmniejsza liczba zawodników w drużynie.</summary>
     public const int MinPlayers = 1;
 

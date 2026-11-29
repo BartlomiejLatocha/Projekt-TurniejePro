@@ -302,10 +302,61 @@ namespace TurniejePro.Data.Migrations
                     b.ToTable("Matches");
                 });
 
+            modelBuilder.Entity("TurniejePro.Domain.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("PLN");
+
+                    b.Property<string>("PayPalCaptureId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayPalOrderId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayPalRefundId")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("RefundedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayPalOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("TeamId");
+
+                    b.ToTable("Payments");
+                });
+
             modelBuilder.Entity("TurniejePro.Domain.Player", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("FullName")
@@ -511,6 +562,17 @@ namespace TurniejePro.Data.Migrations
                     b.Navigation("Tournament");
                 });
 
+            modelBuilder.Entity("TurniejePro.Domain.Payment", b =>
+                {
+                    b.HasOne("TurniejePro.Domain.Team", "Team")
+                        .WithMany("Payments")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("TurniejePro.Domain.Player", b =>
                 {
                     b.HasOne("TurniejePro.Domain.Team", "Team")
@@ -570,6 +632,8 @@ namespace TurniejePro.Data.Migrations
 
             modelBuilder.Entity("TurniejePro.Domain.Team", b =>
                 {
+                    b.Navigation("Payments");
+
                     b.Navigation("Players");
                 });
 

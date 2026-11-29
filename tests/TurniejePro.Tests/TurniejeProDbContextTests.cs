@@ -259,4 +259,127 @@ public class TurniejeProDbContextTests : IDisposable
             Assert.Empty(await context.Database.GetPendingMigrationsAsync());
         }
     }
+
+    [Fact]
+    public async Task CanPersistAndRetrievePaymentsForTeam()
+    {
+        var tournament = new Tournament("Turniej Płatny", "Piłka nożna", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(5), 8);
+        var team = new Team("Orły", tournament.Id, Guid.NewGuid(), "orly@example.com");
+        var failed = team.CreatePayment(7550, payPalOrderId: "ORDER-FAIL");
+        failed.MarkAsFailed();
+        var completed = team.CreatePayment(7550, payPalOrderId: "ORDER-123");
+        completed.MarkAsCompleted("CAP-456");
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            context.Tournaments.Add(tournament);
+            context.Teams.Add(team);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            var repo = new TurniejePro.Data.Repositories.TeamRepository(context);
+            var saved = await repo.GetWithPlayersAsync(team.Id);
+
+            Assert.NotNull(saved);
+            Assert.Equal(2, saved.Payments.Count);
+            Assert.True(saved.IsPaid);
+            var paid = Assert.Single(saved.Payments, p => p.Status == PaymentStatus.Completed);
+            Assert.Equal(7550, paid.Amount);
+            Assert.Equal("PLN", paid.Currency);
+            Assert.Equal("ORDER-123", paid.PayPalOrderId);
+            Assert.Equal("CAP-456", paid.PayPalCaptureId);
+        }
+    }
+
+    [Fact]
+    public async Task DeletingTeam_ShouldCascadeDeletePayments()
+    {
+        var tournament = new Tournament("Turniej");
+        var team = new Team("Orły", tournament.Id);
+        team.CreatePayment(5000, payPalOrderId: "ORDER-DEL");
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            context.Tournaments.Add(tournament);
+            context.Teams.Add(team);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            var savedTeam = await context.Teams.FindAsync(team.Id);
+            Assert.NotNull(savedTeam);
+            context.Teams.Remove(savedTeam);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            Assert.Empty(await context.Payments.ToListAsync());
+        }
+    }
+
+    [Fact]
+    public async Task DuplicatePayPalOrderId_ShouldThrowDbUpdateException()
+    {
+        var tournament = new Tournament("Turniej");
+        var team1 = new Team("Orły", tournament.Id);
+        var team2 = new Team("Sokoły", tournament.Id);
+        team1.CreatePayment(5000, payPalOrderId: "ORDER-DUP");
+        team2.CreatePayment(5000, payPalOrderId: "ORDER-DUP");
+
+        await using var context = new TurniejeProDbContext(_options);
+        context.Tournaments.Add(tournament);
+        context.Teams.AddRange(team1, team2);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task Migration_AddPayments_ShouldCreateTableAndPreserveExistingTeams()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<TurniejeProDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        var tournamentId = Guid.NewGuid();
+        var teamId = Guid.NewGuid();
+
+        await using (var context = new TurniejeProDbContext(options))
+        {
+            var migrator = context.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261129175600_AddTournamentEntryFee");
+
+            await context.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO Tournaments (Id, Name, Discipline, Format, StartsAt, MaxTeams, Status, EntryFee, EntryFeeCurrency)
+                VALUES ({0}, 'Turniej Migracji', 'Szachy', 1, '2030-01-01T00:00:00+00:00', 8, 1, 50.0, 'PLN');
+                INSERT INTO Teams (Id, TournamentId, Name, Status, RegisteredAt)
+                VALUES ({1}, {0}, 'Drużyna', 1, '2026-01-01T00:00:00+00:00');
+                """,
+                tournamentId,
+                teamId);
+
+            await migrator.MigrateAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(options))
+        {
+            var team = await context.Teams.Include(t => t.Payments).FirstOrDefaultAsync(t => t.Id == teamId);
+
+            Assert.NotNull(team);
+            Assert.Empty(team.Payments);
+            Assert.False(team.IsPaid);
+            Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+
+            var payment = team.CreatePayment(5000, payPalOrderId: "ORDER-MIG");
+            await context.SaveChangesAsync();
+            Assert.Equal(PaymentStatus.Created, payment.Status);
+        }
+    }
 }
