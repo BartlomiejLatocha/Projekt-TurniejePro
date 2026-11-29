@@ -27,6 +27,8 @@ erDiagram
         DateTimeOffset StartsAt "Data i godzina UTC"
         int MaxTeams "Limit drużyn (2-128)"
         int Status "0: Draft, 1: RegistrationOpen, 2: InProgress, 3: Finished"
+        decimal EntryFee "Opłata wpisowa (>= 0, domyślnie 0)"
+        string EntryFeeCurrency "Waluta opłaty (PLN, maks. 3 znaki)"
         Guid OrganizerId "Opcjonalny klucz organizatora"
     }
 
