@@ -30,6 +30,8 @@ public static class PaymentsServiceCollectionExtensions
             services.AddSingleton<IPayPalClient, FakePayPalClient>();
         }
 
+        services.AddScoped<TeamPaymentService>();
+
         return services;
     }
 }
