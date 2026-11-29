@@ -32,6 +32,8 @@ public class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.Property(t => t.Logo)
             .HasMaxLength(Team.MaxLogoBytes);
 
+        builder.Ignore(t => t.IsPaid);
+
         builder.HasMany(t => t.Players)
             .WithOne(p => p.Team)
             .HasForeignKey(p => p.TeamId)

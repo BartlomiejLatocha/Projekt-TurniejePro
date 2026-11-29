@@ -51,6 +51,29 @@ public class Team
 
     public ICollection<Player> Players { get; set; } = new List<Player>();
 
+    /// <summary>Płatność wpisowego przypisana do zgłoszenia drużyny (null przed rozpoczęciem płatności).</summary>
+    public TeamPayment? Payment { get; private set; }
+
+    /// <summary>Czy opłata wpisowa za zgłoszenie została potwierdzona.</summary>
+    public bool IsPaid => Payment?.Status == PaymentStatus.Paid;
+
+    /// <summary>
+    /// Rejestruje lub aktualizuje zamówienie PayPal dla zgłoszenia drużyny.
+    /// </summary>
+    public TeamPayment RegisterPaymentOrder(decimal amount, string payPalOrderId, string currency = TeamPayment.DefaultCurrency)
+    {
+        if (Payment is null)
+        {
+            Payment = new TeamPayment(Id, amount, payPalOrderId, currency);
+        }
+        else
+        {
+            Payment.SetOrder(amount, payPalOrderId, currency);
+        }
+
+        return Payment;
+    }
+
     protected Team()
     {
     }

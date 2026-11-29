@@ -16,6 +16,7 @@ erDiagram
     TOURNAMENTS ||--o{ MATCHES : "posiada w terminarzu"
     TOURNAMENTS ||--o{ COLLECTIBLE_TOKENS : "udostępnia"
     TEAMS ||--o{ PLAYERS : "składa się z"
+    TEAMS ||--o| TEAM_PAYMENTS : "posiada płatność"
     TEAMS ||--o{ MATCHES : "gra jako gospodarz"
     TEAMS ||--o{ MATCHES : "gra jako gość"
 
@@ -38,6 +39,20 @@ erDiagram
         string ContactEmail "Opcjonalny e-mail, maks. 100 znaków"
         int Status "1: Pending, 2: Accepted, 3: Rejected"
         DateTimeOffset RegisteredAt "Data zgłoszenia UTC"
+    }
+
+    TEAM_PAYMENTS {
+        Guid Id PK
+        Guid TeamId FK "Unikalny klucz drużyny (Cascade Delete)"
+        decimal Amount "Kwota opłaty (> 0)"
+        string Currency "Waluta płatności (PLN, maks. 3 znaki)"
+        int Status "1: Pending, 2: Paid, 3: Failed, 4: Refunded"
+        string PayPalOrderId "Unikalny identyfikator zamówienia PayPal"
+        string PayPalCaptureId "Opcjonalny identyfikator potwierdzenia PayPal"
+        string PayPalRefundId "Opcjonalny identyfikator zwrotu PayPal"
+        DateTimeOffset CreatedAt "Data utworzenia płatności UTC"
+        DateTimeOffset PaidAt "Opcjonalna data zaksięgowania UTC"
+        DateTimeOffset RefundedAt "Opcjonalna data zwrotu UTC"
     }
 
     PLAYERS {
@@ -85,3 +100,7 @@ erDiagram
 5. **Turniej ↔ Zbieralne tokeny (`1 : N`)**
    * Każdy token należy do turnieju.
    * Nałożony jest unikalny indeks złożony na `(TournamentId, Code)` – w ramach jednego turnieju nie mogą istnieć dwa tokeny o tym samym kodzie.
+6. **Drużyna ↔ Płatność zgłoszenia (`1 : 0..1`)**
+   * Zgłoszenie drużyny może posiadać powiązaną płatność wpisowego (`TeamId` z indeksem unikalnym).
+   * Usunięcie drużyny usuwa powiązaną płatność (`Cascade Delete`).
+   * Identyfikator zamówienia PayPal (`PayPalOrderId`) posiada indeks unikalny.

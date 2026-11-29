@@ -153,4 +153,33 @@ public class TeamTests
 
         Assert.Throws<ArgumentException>(() => team.UpdateDetails(invalidName!, null));
     }
+
+    [Fact]
+    public void NewTeam_HasNoPaymentAndIsNotPaid()
+    {
+        var team = new Team("Orły", Guid.NewGuid());
+
+        Assert.Null(team.Payment);
+        Assert.False(team.IsPaid);
+    }
+
+    [Fact]
+    public void RegisterPaymentOrder_CreatesAndUpdatesOrderUntilPaid()
+    {
+        var team = new Team("Orły", Guid.NewGuid());
+
+        var first = team.RegisterPaymentOrder(50m, "ORDER-1");
+        Assert.Same(first, team.Payment);
+        Assert.Equal(PaymentStatus.Pending, team.Payment!.Status);
+        Assert.False(team.IsPaid);
+
+        var second = team.RegisterPaymentOrder(50m, "ORDER-2");
+        Assert.Same(first, second);
+        Assert.Equal("ORDER-2", team.Payment.PayPalOrderId);
+
+        team.Payment.MarkAsPaid("CAP-1");
+        Assert.True(team.IsPaid);
+
+        Assert.Throws<BusinessRuleException>(() => team.RegisterPaymentOrder(50m, "ORDER-3"));
+    }
 }

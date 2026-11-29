@@ -18,6 +18,7 @@ public class TurniejeProDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     public DbSet<Tournament> Tournaments => Set<Tournament>();
     public DbSet<Team> Teams => Set<Team>();
+    public DbSet<TeamPayment> TeamPayments => Set<TeamPayment>();
     public DbSet<Player> Players => Set<Player>();
     public DbSet<Match> Matches => Set<Match>();
     public DbSet<CollectibleToken> CollectibleTokens => Set<CollectibleToken>();

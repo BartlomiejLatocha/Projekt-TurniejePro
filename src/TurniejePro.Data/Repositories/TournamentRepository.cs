@@ -15,6 +15,8 @@ public class TournamentRepository : Repository<Tournament>, ITournamentRepositor
         return await DbSet
             .Include(t => t.Teams)
                 .ThenInclude(tm => tm.Players)
+            .Include(t => t.Teams)
+                .ThenInclude(tm => tm.Payment)
             .Include(t => t.Matches)
             .Include(t => t.Tokens)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
