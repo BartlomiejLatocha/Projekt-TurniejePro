@@ -18,4 +18,10 @@ public static class Policies
     /// <c>IAuthorizationService.AuthorizeAsync(User, tournament, Policies.EnterResults)</c>, nie przez atrybut.
     /// </summary>
     public const string EnterResults = "EnterResults";
+
+    /// <summary>
+    /// Polityka zasobowa dla opłaty wpisowej: tylko kapitan drużyny (organizator i administrator nie płacą za cudzą
+    /// drużynę). Sprawdzana w kontrolerze przez <c>IAuthorizationService.AuthorizeAsync(User, team, Policies.PayEntryFee)</c>.
+    /// </summary>
+    public const string PayEntryFee = "PayEntryFee";
 }

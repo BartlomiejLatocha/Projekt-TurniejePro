@@ -154,6 +154,32 @@ Szczegóły klienta:
 
 Dla Blazora: gdy `GET /payments/config` zwróci `mode: "Fake"`, zamiast przycisku PayPal pokazujemy zwykły przycisk „Zapłać (tryb testowy)”, który od razu wywołuje `order` i `capture`. `clientId` jest wtedy `null`.
 
+### Stan wdrożenia (KAN-299): utworzenie zamówienia
+
+`POST /api/v1/teams/{id}/payment/order`, bez treści żądania. Odpowiedź `200 OK`:
+
+```json
+{ "orderId": "5O190127TN364715T", "amount": 50.00, "currency": "PLN" }
+```
+
+| Element | Plik |
+|---|---|
+| Endpoint | `src/TurniejePro.API/Controllers/TeamPaymentsController.cs` |
+| Logika | `src/TurniejePro.Domain/Payments/TeamPaymentService.cs` |
+| Polityka `PayEntryFee` (tylko kapitan) | `src/TurniejePro.API/Auth/TeamCaptainHandler.cs` |
+| Odpowiedź | `src/TurniejePro.Contracts/Payments/PaymentOrderResponse.cs` |
+| Testy | `tests/TurniejePro.Tests/PaymentOrderIntegrationTests.cs`, `TeamPaymentServiceTests.cs` |
+
+Zasady:
+
+- **Kwota** pochodzi z `Tournament.EntryFee` (złote) i jest zapisywana w płatności w groszach. Przeglądarka nie wysyła kwoty.
+- **Kolejność:** najpierw zamówienie w PayPalu, potem zapis płatności (`Created` z `PayPalOrderId`). Gdy PayPal odmówi (`502`), w bazie nic nie zostaje.
+- **Każde wywołanie to nowa próba płatności** z własnym zamówieniem (np. kapitan zamknął okienko PayPal i kliknął jeszcze raz). Nieopłacone próby zostają w stanie `Created` i nic nie blokują. Opłacenie dwóch zamówień naraz (dwie karty przeglądarki) musi obsłużyć KAN-306, np. zwrotem drugiej płatności.
+- **`200`, a nie `201`:** zamówienie nie jest zasobem, który klient później pobiera; stan płatności pokaże `GET /teams/{id}/payment` (KAN-306).
+- **Błędy:** `401` bez logowania, `403` dla każdego poza kapitanem (także organizatora i admina), `404` nieznana drużyna, `400` turniej bezpłatny, rozpoczęty albo zgłoszenie odrzucone, `409` zgłoszenie już opłacone, `502` PayPal niedostępny.
+- **Testy** zawsze działają w trybie `Fake` (`CustomWebApplicationFactory` wymusza `PayPal:Mode=Fake`), nawet gdy ktoś ma w User Secrets tryb `Sandbox`.
+- Pole `EntryFee` w żądaniach i odpowiedziach turnieju dochodzi w KAN-297; do tego czasu opłatę ustawia się w bazie albo w testach przez `Tournament.UpdateEntryFee`.
+
 ## Testowanie bez prawdziwych pieniędzy
 
 | Poziom | Co sprawdza | Gdzie | Pieniądze |

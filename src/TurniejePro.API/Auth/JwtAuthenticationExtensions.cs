@@ -61,9 +61,13 @@ public static class JwtAuthenticationExtensions
                 .AddRequirements(new TournamentOrganizerRequirement()))
             .AddPolicy(Policies.EnterResults, p => p
                 .RequireAuthenticatedUser()
-                .AddRequirements(new TournamentOrganizerRequirement()));
+                .AddRequirements(new TournamentOrganizerRequirement()))
+            .AddPolicy(Policies.PayEntryFee, p => p
+                .RequireAuthenticatedUser()
+                .AddRequirements(new TeamCaptainRequirement()));
 
         services.AddSingleton<IAuthorizationHandler, TournamentOrganizerHandler>();
+        services.AddSingleton<IAuthorizationHandler, TeamCaptainHandler>();
 
         return services;
     }

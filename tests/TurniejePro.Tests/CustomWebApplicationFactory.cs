@@ -20,6 +20,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Audience", "TurniejeProTest");
         builder.UseSetting("Jwt:ExpiresMinutes", "60");
 
+        // Testy nigdy nie łączą się z PayPalem, nawet gdy ktoś ma w User Secrets PayPal:Mode=Sandbox
+        builder.UseSetting("PayPal:Mode", "Fake");
+
         builder.ConfigureServices(services =>
         {
             services.AddControllers()

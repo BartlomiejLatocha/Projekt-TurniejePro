@@ -132,6 +132,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | `GET /api/v1/tournaments/{id}/standings` | `AllowAnonymous` |
 | `GET /api/v1/tournaments/{id}/export/{csv|pdf}` | `AllowAnonymous` |
 | `GET /api/v1/payments/config` | `AllowAnonymous` (zwraca tylko tryb, publiczny `ClientId` i walutę) |
+| `POST /api/v1/teams/{id}/payment/order` | `PayEntryFee` (tylko kapitan drużyny) |
 
 ## Jak zabezpieczyć nowy endpoint
 
@@ -239,7 +240,7 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | Testy 401/403 dla cudzych zasobów | zrobione | TA-14.2.4 (KAN-286) |
 | Widoczność akcji w UI według `OrganizerId`/`CaptainId` | do zrobienia | TA-14.2.5 |
 | `ContactEmail` tylko dla uprawnionych | do zrobienia | do dopisania w Jirze |
-| `PayEntryFee` | do zrobienia; ustalenia i kontrakt w [payments.md](payments.md) | KAN-299, KAN-306 |
+| `PayEntryFee` (`TeamCaptainHandler`): tylko kapitan drużyny, bez wyjątku dla admina | zrobione w utworzeniu zamówienia; potwierdzenie płatności w KAN-306 ([payments.md](payments.md)) | KAN-299, KAN-306 |
 
 ## Historia decyzji
 
