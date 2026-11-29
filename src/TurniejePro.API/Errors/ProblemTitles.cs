@@ -18,6 +18,7 @@ public static class ProblemTitles
     public const string NotFound = "Nie znaleziono zasobu";
     public const string Conflict = "Konflikt z bieżącym stanem danych";
     public const string ServerError = "Wystąpił nieoczekiwany błąd serwera";
+    public const string PaymentProvider = "Płatność chwilowo niedostępna";
     public const string Error = "Wystąpił błąd";
 
     // Domyślne angielskie tytuły ASP.NET Core, które podmieniamy na polskie. Tytułów nadanych w kontrolerach nie ruszamy.

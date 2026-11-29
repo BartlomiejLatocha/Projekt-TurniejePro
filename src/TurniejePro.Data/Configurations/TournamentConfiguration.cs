@@ -32,7 +32,18 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
             .IsRequired()
             .HasDefaultValue(TournamentStatus.Draft);
 
+        builder.Property(t => t.EntryFee)
+            .IsRequired()
+            .HasPrecision(10, 2)
+            .HasDefaultValue(0m);
+
+        builder.Property(t => t.EntryFeeCurrency)
+            .IsRequired()
+            .HasMaxLength(3)
+            .HasDefaultValue(Tournament.DefaultCurrency);
+
         builder.Ignore(t => t.IsStarted);
+        builder.Ignore(t => t.HasEntryFee);
 
         builder.OwnsOne(t => t.ScoringRules, sr =>
         {

@@ -302,4 +302,140 @@ public class TournamentTests
 
         Assert.Equal(customRules, tournament.ScoringRules);
     }
+
+    [Fact]
+    public void Tournament_DefaultEntryFee_IsZeroPln()
+    {
+        var tournament = new Tournament("Darmowy Turniej");
+
+        Assert.Equal(0m, tournament.EntryFee);
+        Assert.Equal("PLN", tournament.EntryFeeCurrency);
+        Assert.False(tournament.HasEntryFee);
+    }
+
+    [Fact]
+    public void FullConstructor_WithValidEntryFee_SetsAmountAndNormalizedCurrency()
+    {
+        var tournament = new Tournament(
+            "Płatny Turniej",
+            "Piłka nożna",
+            TournamentFormat.League,
+            DateTimeOffset.UtcNow.AddDays(5),
+            8,
+            entryFee: 99.50m,
+            entryFeeCurrency: " pln ");
+
+        Assert.Equal(99.50m, tournament.EntryFee);
+        Assert.Equal("PLN", tournament.EntryFeeCurrency);
+        Assert.True(tournament.HasEntryFee);
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(-50)]
+    public void FullConstructor_NegativeEntryFee_ThrowsArgumentOutOfRangeException(decimal invalidFee)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Tournament(
+            "Turniej",
+            "Szachy",
+            TournamentFormat.Cup,
+            DateTimeOffset.UtcNow.AddDays(5),
+            8,
+            entryFee: invalidFee));
+    }
+
+    [Fact]
+    public void FullConstructor_EntryFeeWithMoreThanTwoDecimalPlaces_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => new Tournament(
+            "Turniej",
+            "Szachy",
+            TournamentFormat.Cup,
+            DateTimeOffset.UtcNow.AddDays(5),
+            8,
+            entryFee: 10.125m));
+    }
+
+    [Theory]
+    [InlineData("EUR")]
+    [InlineData("USD")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void FullConstructor_UnsupportedCurrency_ThrowsArgumentException(string? invalidCurrency)
+    {
+        Assert.Throws<ArgumentException>(() => new Tournament(
+            "Turniej",
+            "Szachy",
+            TournamentFormat.Cup,
+            DateTimeOffset.UtcNow.AddDays(5),
+            8,
+            entryFee: 50m,
+            entryFeeCurrency: invalidCurrency!));
+    }
+
+    [Fact]
+    public void UpdateEntryFee_InDraft_UpdatesEntryFee()
+    {
+        var tournament = new Tournament("Turniej", "Szachy", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(5), 8);
+
+        tournament.UpdateEntryFee(75.25m, "pln");
+
+        Assert.Equal(75.25m, tournament.EntryFee);
+        Assert.Equal("PLN", tournament.EntryFeeCurrency);
+        Assert.True(tournament.HasEntryFee);
+    }
+
+    [Fact]
+    public void UpdateEntryFee_InRegistrationOpen_ThrowsBusinessRuleException()
+    {
+        var tournament = new Tournament("Turniej", "Szachy", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(5), 8);
+        tournament.OpenRegistration();
+
+        Assert.Throws<BusinessRuleException>(() => tournament.UpdateEntryFee(50m));
+    }
+
+    [Fact]
+    public void UpdateEntryFee_InRegistrationOpenWithSameValue_DoesNotThrow()
+    {
+        var tournament = new Tournament("Turniej", "Szachy", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(5), 8, entryFee: 50m);
+        tournament.OpenRegistration();
+
+        tournament.UpdateEntryFee(50m, "pln");
+
+        Assert.Equal(50m, tournament.EntryFee);
+    }
+
+    [Fact]
+    public void UpdateEntryFee_InRegistrationOpenAsAdmin_UpdatesEntryFee()
+    {
+        var tournament = new Tournament("Turniej", "Szachy", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(5), 8, entryFee: 50m);
+        tournament.OpenRegistration();
+
+        tournament.UpdateEntryFee(80m, asAdmin: true);
+
+        Assert.Equal(80m, tournament.EntryFee);
+    }
+
+    [Fact]
+    public void UpdateDetails_WithEntryFeeInDraft_UpdatesEntryFee()
+    {
+        var startsAt = DateTimeOffset.UtcNow.AddDays(5);
+        var tournament = new Tournament("Turniej", "Szachy", TournamentFormat.Cup, startsAt, 8);
+
+        tournament.UpdateDetails("Turniej", "Szachy", TournamentFormat.Cup, startsAt, 8, entryFee: 120m);
+
+        Assert.Equal(120m, tournament.EntryFee);
+    }
+
+    [Fact]
+    public void UpdateDetails_WithChangedEntryFeeInRegistrationOpen_ThrowsBusinessRuleException()
+    {
+        var startsAt = DateTimeOffset.UtcNow.AddDays(5);
+        var tournament = new Tournament("Turniej", "Szachy", TournamentFormat.Cup, startsAt, 8, entryFee: 20m);
+        tournament.OpenRegistration();
+
+        Assert.Throws<BusinessRuleException>(() =>
+            tournament.UpdateDetails("Turniej", "Szachy", TournamentFormat.Cup, startsAt, 8, entryFee: 40m));
+    }
 }

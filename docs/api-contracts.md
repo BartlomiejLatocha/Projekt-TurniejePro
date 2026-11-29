@@ -79,7 +79,7 @@ Typ: `PagedResponse<T>` z `TurniejePro.Contracts.Common`. Parametry zapytania: `
 
 ### Format błędu
 
-Każda odpowiedź błędu (400, 401, 403, 404, 409, 500) ma typ `application/problem+json` i polski `title`. Tytuł jest krótki i ogólny, a komunikat dla użytkownika jest w `detail`. Blazor wyświetla `detail`, a gdy go nie ma, listę z `errors`.
+Każda odpowiedź błędu (400, 401, 403, 404, 409, 500, 502) ma typ `application/problem+json` i polski `title`. Tytuł jest krótki i ogólny, a komunikat dla użytkownika jest w `detail`. Blazor wyświetla `detail`, a gdy go nie ma, listę z `errors`.
 
 Błąd walidacji modelu (atrybuty DataAnnotations):
 
@@ -114,6 +114,7 @@ Logika domenowa zgłasza błędy wyjątkami z `TurniejePro.Domain.Exceptions`. K
 | `NotFoundException` | szukany obiekt nie istnieje (np. mecz w turnieju) | `404` | Nie znaleziono zasobu |
 | `ConflictException` (także `ScheduleAlreadyExistsException`, `MatchResultConflictException`) | operacja sprzeczna z bieżącym stanem danych | `409` | Konflikt z bieżącym stanem danych |
 | `BusinessRuleException` | żądanie łamie regułę biznesową (np. remis w pucharze, zmiana rozpoczętego turnieju) | `400` | Operacja niedozwolona |
+| `PaymentProviderException` | PayPal odmówił operacji albo nie odpowiada | `502` | Płatność chwilowo niedostępna |
 | `ArgumentException` (i pochodne) | encja odrzuca błędne dane (np. pusta nazwa, numer koszulki spoza 1–99) | `400` | Nieprawidłowe dane |
 | każdy inny | błąd w kodzie | `500` | Wystąpił nieoczekiwany błąd serwera |
 
@@ -218,8 +219,10 @@ Zasady do zapamiętania:
 | Turnieje | `/api/v1/tournaments` | `CreateTournamentRequest`, `UpdateTournamentRequest` | `TournamentResponse`, `TournamentDetailsResponse` | Adam Bednarski | gotowe |
 | Drużyny | `/api/v1/teams` | `CreateTeamRequest`, `UpdateTeamRequest` | `TeamResponse` | Adam Bednarski | gotowe |
 | Mecze | `/api/v1/matches` | `UpdateMatchResultRequest` | `MatchResponse` | `TODO` | do wykonania |
+| Terminarz i daty rund | `/api/v1/tournaments/{id}/schedule`, `/api/v1/tournaments/{id}/rounds/{round}/date` | `GenerateScheduleRequest`, `SetRoundDateRequest` | `ScheduleResponse`, `ScheduleRoundResponse` | Radosław Kawa | gotowe (KAN-332) |
 | Tabela | `/api/v1/tournaments/{id}/standings` | brak | `StandingsResponse` | `TODO` | do wykonania |
 | Konta | `/api/v1/auth` | `LoginRequest` | `AuthResponse` | Adam Bednarski | gotowe |
+| Eksport (plik) | `/api/v1/tournaments/{id}/export/{csv|pdf}` | brak | plik `text/csv` albo `application/pdf` | Paweł Szczypior, Radosław Kawa | gotowe (KAN-310, KAN-313, KAN-311) |
 | Moje turnieje i drużyny | `/api/v1/me/tournaments`, `/api/v1/me/teams` | brak | `MyTournamentResponse`, `MyTeamResponse` | Radosław Kawa | gotowe (KAN-304) |
 
 Listy „moich” zasobów (`/api/v1/me/...`) zwracają zwykłą tablicę, bez `PagedResponse`: jeden użytkownik ma kilka, najwyżej kilkadziesiąt turniejów i drużyn, a UI pokazuje je w całości. Kolejność ustala API: najpierw turnieje w trakcie, potem zapisy, szkice i zakończone, w obrębie etapu według terminu rozpoczęcia. Przestrzeń nazw to `Profile`, a nie `Me`, bo `Me` jest słowem kluczowym Visual Basic (reguła CA1716).

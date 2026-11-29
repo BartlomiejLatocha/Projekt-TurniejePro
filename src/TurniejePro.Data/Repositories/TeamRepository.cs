@@ -15,7 +15,7 @@ public class TeamRepository : Repository<Team>, ITeamRepository
     {
         return await DbSet
             .Include(t => t.Players)
-            .Include(t => t.Payment)
+            .Include(t => t.Payments)
             .Where(t => t.TournamentId == tournamentId)
             .OrderBy(t => t.Name)
             .ToListAsync(cancellationToken);
@@ -25,7 +25,7 @@ public class TeamRepository : Repository<Team>, ITeamRepository
     {
         return await DbSet
             .Include(t => t.Players)
-            .Include(t => t.Payment)
+            .Include(t => t.Payments)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
     }
 
@@ -35,7 +35,7 @@ public class TeamRepository : Repository<Team>, ITeamRepository
         return await DbSet
             .AsNoTracking()
             .Include(t => t.Players)
-            .Include(t => t.Payment)
+            .Include(t => t.Payments)
             .Include(t => t.Tournament)
             .Where(t => t.CaptainId == captainId)
             .OrderBy(t => t.Name)
@@ -46,7 +46,7 @@ public class TeamRepository : Repository<Team>, ITeamRepository
     {
         return await DbSet
             .Include(t => t.Players)
-            .Include(t => t.Payment)
+            .Include(t => t.Payments)
             .Where(t => t.TournamentId == tournamentId && t.Status == status)
             .OrderBy(t => t.Name)
             .ToListAsync(cancellationToken);

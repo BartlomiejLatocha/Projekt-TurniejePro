@@ -1,0 +1,260 @@
+# Opłata wpisowa przez PayPal: ustalenia
+
+> Status: **obowiązuje** (decyzja z zadania KAN-282, epik KAN-253 „Opłata wpisowa przez PayPal”).
+> Zakres: opłata wpisowa za zgłoszenie drużyny, płatność przez PayPal w trybie **sandbox** (bez prawdziwych pieniędzy), zwrot przy odrzuceniu zgłoszenia, podsumowanie wpłat dla organizatora.
+> Poza zakresem: wypłaty dla organizatorów, wycofanie zgłoszenia przez kapitana ze zwrotem, prowizje, inne waluty niż PLN, prawdziwe pieniądze.
+
+Dokument opisuje, jak działa płatność, jaki jest kontrakt API dla backendu i frontendu oraz jak testować bez prawdziwych pieniędzy. Zmiana ustaleń wymaga PR z poprawką tego dokumentu i wpisem w [Historii decyzji](#historia-decyzji).
+
+## Najważniejsze decyzje
+
+| Decyzja | Ustalenie |
+|---|---|
+| Dostawca płatności | PayPal, REST API **Orders v2** + przycisk z **PayPal JS SDK** |
+| Środowisko | wyłącznie **sandbox** PayPala; fikcyjne konta i fikcyjne saldo |
+| Kto dostaje pieniądze | **model A**: wszystkie wpłaty trafiają na jedno konto sprzedawcy, czyli konto aplikacji (patrz [Model rozliczeń](#model-rozliczeń-i-uwaga-prawna)) |
+| Kolejność | **zgłoszenie → płatność → akceptacja**; organizator akceptuje tylko opłacone zgłoszenia |
+| Odrzucenie opłaconego zgłoszenia | automatyczny **zwrot** całej kwoty |
+| Waluta | **PLN** |
+| Kwota | ustala organizator przy tworzeniu turnieju; zmiana tylko w statusie **Szkic** (tak jak format i punktacja, patrz [scheduling.md](scheduling.md#edycja-turnieju-zależnie-od-statusu)) |
+| Turniej bezpłatny | opłata `0` albo brak opłaty: płatność nie jest wymagana, wszystko działa jak dotąd |
+| Porzucone okienko PayPal | kapitan może zacząć płatność ponownie (nowe zamówienie); niedokończone zostaje w historii |
+| Potwierdzenie płatności | **zawsze po stronie serwera**: API pyta PayPala o wynik i sprawdza status, kwotę, walutę i drużynę; danym z przeglądarki nie ufamy |
+| Powiadomienia PayPal (webhooki) | **nie używamy**: aplikacja działa na `localhost`, bez publicznego adresu; serwer potwierdza płatność zaraz po zatwierdzeniu przez kupującego |
+| Praca bez konta PayPal | tryb **`Fake`** (atrapa PayPala): domyślny w Development, używany w testach automatycznych |
+
+## Przepływ
+
+```
+Organizator           Kapitan                   API TurniejePro                    PayPal (sandbox)
+    │ tworzy turniej      │                            │                                   │
+    │ z opłatą 50 zł ────────────────────────────────►│ EntryFee = 5000 gr                │
+    │                     │ zgłasza drużynę ──────────►│ zgłoszenie: Oczekuje              │
+    │                     │                            │ płatność: Nieopłacone             │
+    │                     │ „Zapłać przez PayPal”      │                                   │
+    │                     │ (przycisk JS SDK) ────────►│ POST …/payment/order ────────────►│ tworzy zamówienie
+    │                     │                            │ (kwota z bazy, nie z przeglądarki)│ (CAPTURE, 50.00 PLN)
+    │                     │◄────────── orderId ────────│◄──────────── orderId ─────────────│
+    │                     │ okienko PayPal: logowanie kontem testowym kupującego, „Zapłać” │
+    │                     │ onApprove ────────────────►│ POST …/payment/capture ──────────►│ pobiera pieniądze
+    │                     │                            │ sprawdza COMPLETED, 50.00 PLN,    │
+    │                     │◄──── status: Opłacone ─────│ custom_id = drużyna → Opłacone    │
+    │ akceptuje ─────────────────────────────────────►│ tylko opłacone (inaczej 409)      │
+    │ albo odrzuca ──────────────────────────────────►│ opłacone → refund ───────────────►│ zwrot
+    │                                                  │ płatność: Zwrócona                │
+```
+
+## Kontrakt API
+
+Kwoty w API są w złotych z dwoma miejscami po przecinku (`decimal`, np. `50.00`), w bazie w groszach (`int`, np. `5000`), bo SQLite nie ma dokładnego typu dziesiętnego. Waluta zawsze `"PLN"`.
+
+### Turniej (KAN-296, KAN-297)
+
+| Element | Zmiana |
+|---|---|
+| `CreateTournamentRequest`, `UpdateTournamentRequest` | nowe opcjonalne pole `EntryFee` (`decimal?`, 0–1000.00, najwyżej 2 miejsca po przecinku); brak lub `0` = turniej bezpłatny |
+| `TournamentResponse`, `TournamentDetailsResponse`, `MyTournamentResponse` | `EntryFee` (`decimal`, `0` dla bezpłatnych) i `Currency` (`"PLN"`) |
+| Edycja | `EntryFee` zmienia się tylko w szkicu; w innych statusach jak inne zablokowane pola: `400` (admin może, jeśli nikt jeszcze nie zapłacił) |
+
+### Status płatności drużyny
+
+`TeamResponse` i `MyTeamResponse` dostają pole `PaymentStatus`:
+
+| Wartość | Znaczenie | Co pokazuje UI kapitanowi |
+|---|---|---|
+| `NotRequired` | turniej bezpłatny | nic |
+| `Unpaid` | opłata wymagana, brak zakończonej płatności | przycisk „Zapłać przez PayPal” |
+| `Paid` | płatność potwierdzona | „Opłacone” |
+| `Refunded` | zgłoszenie odrzucone, pieniądze zwrócone | „Zwrócono” |
+
+### Endpointy (KAN-299, KAN-306, KAN-308 i podsumowanie wpłat)
+
+| Endpoint | Kto | Opis |
+|---|---|---|
+| `GET /api/v1/payments/config` | każdy | `{ clientId, currency, mode }` dla przycisku PayPal w Blazorze; `Secret` nigdy nie jest zwracany |
+| `POST /api/v1/teams/{id}/payment/order` | kapitan drużyny (`PayEntryFee`) | tworzy zamówienie w PayPalu z kwotą z turnieju; zwraca `{ orderId, amount, currency }` |
+| `POST /api/v1/teams/{id}/payment/capture` | kapitan drużyny (`PayEntryFee`) | body `{ orderId }`; serwer potwierdza płatność w PayPalu i zwraca `TeamPaymentResponse` |
+| `GET /api/v1/teams/{id}/payment` | kapitan drużyny, organizator turnieju, admin | `TeamPaymentResponse`: `{ status, amount, currency, paidAt, refundedAt }` |
+| `GET /api/v1/tournaments/{id}/payments/summary` | organizator turnieju, admin (`ManageTournament`) | [podsumowanie wpłat](#podsumowanie-wpłat-dla-organizatora) |
+| `PATCH /api/v1/teams/{id}/accept` (istniejący) | organizator | w płatnym turnieju tylko dla `Paid`, inaczej `409` |
+| `PATCH /api/v1/teams/{id}/reject` (istniejący) | organizator | dla `Paid` wykonuje zwrot w PayPalu i ustawia `Refunded` |
+
+Odpowiedzi błędów (ProblemDetails, jak w [api-contracts.md](api-contracts.md#wyjątki-domenowe-i-globalna-obsługa-błędów)):
+
+| Sytuacja | Kod |
+|---|---|
+| Brak logowania / nie kapitan tej drużyny | `401` / `403` |
+| Drużyna nie istnieje | `404` |
+| Turniej bezpłatny, turniej rozpoczęty albo zgłoszenie odrzucone | `400` |
+| Zgłoszenie już opłacone | `409` |
+| `orderId` nie należy do tej drużyny | `409` |
+| PayPal nie potwierdził płatności (status inny niż `COMPLETED`, inna kwota lub waluta) | `400`, płatność `Failed` |
+| PayPal niedostępny | `502` z komunikatem „Płatność chwilowo niedostępna” |
+| Akceptacja nieopłaconego zgłoszenia w płatnym turnieju | `409` |
+
+Ponowne wywołanie `capture` dla już potwierdzonej płatności zwraca `200` z tym samym stanem (idempotencja). Każde żądanie do PayPala ma nagłówek `PayPal-Request-Id` z identyfikatorem naszej płatności, więc powtórzone żądanie nie tworzy drugiego zamówienia ani drugiego zwrotu.
+
+## Model danych (KAN-296, KAN-298)
+
+- **`Tournament.EntryFee`**: `int`, kwota w groszach, domyślnie `0`.
+- **Nowa tabela `Payments`** (jedna drużyna może mieć kilka prób płatności):
+
+| Pole | Typ | Uwagi |
+|---|---|---|
+| `Id` | `Guid` | wysyłany do PayPala jako `PayPal-Request-Id` i `invoice_id` |
+| `TeamId` | `Guid` | FK do drużyny |
+| `Amount` | `int` | grosze, kopiowane z turnieju w chwili tworzenia zamówienia |
+| `Currency` | `string(3)` | `PLN` |
+| `Status` | enum | `Created` → `Completed` → `Refunded`; albo `Failed` |
+| `PayPalOrderId` | `string` | z odpowiedzi „create order” |
+| `PayPalCaptureId` | `string?` | z odpowiedzi „capture”, potrzebny do zwrotu |
+| `CreatedAt`, `CompletedAt`, `RefundedAt` | `DateTimeOffset` | |
+
+`PaymentStatus` drużyny wynika z jej najnowszej płatności i opłaty turnieju, więc nie trzymamy go osobno w `Teams`.
+
+## Konfiguracja (KAN-288)
+
+Sekcja `PayPal` w `appsettings.json` API:
+
+| Klucz | Development | Gdzie |
+|---|---|---|
+| `PayPal:Mode` | `Fake` (domyślnie) albo `Sandbox` | `appsettings.json` (`Fake`), `Sandbox` włączamy w User Secrets |
+| `PayPal:BaseUrl` | `https://api-m.sandbox.paypal.com` | `appsettings.json` |
+| `PayPal:ClientId` | z aplikacji sandbox | User Secrets |
+| `PayPal:Secret` | z aplikacji sandbox | **tylko** User Secrets, nigdy w repozytorium |
+| `PayPal:Currency` | `PLN` | `appsettings.json` |
+
+Zabezpieczenia:
+
+- W trybie `Sandbox` API **odmawia startu**, jeśli `BaseUrl` nie wskazuje sandboxa (`api-m.sandbox.paypal.com`). Pomyłkowe użycie produkcyjnego PayPala jest więc niemożliwe.
+- W trybie `Fake` żadne żądanie nie wychodzi do internetu.
+- W trybie `Sandbox` brak `ClientId` albo `Secret` też zatrzymuje start z komunikatem, gdzie je ustawić.
+- `Currency` musi być `PLN`.
+- Kod rozmawia z PayPalem tylko przez interfejs `IPayPalClient` (utworzenie zamówienia, potwierdzenie, zwrot). Ma on dwie implementacje: prawdziwą (`HttpClient`, token OAuth 2.0 *client credentials* trzymany w pamięci do wygaśnięcia) i atrapę.
+
+### Stan wdrożenia (KAN-288)
+
+| Element | Plik |
+|---|---|
+| Opcje i walidacja przy starcie | `src/TurniejePro.API/Payments/PayPalOptions.cs` |
+| Interfejs i modele | `src/TurniejePro.Domain/Payments/IPayPalClient.cs` |
+| Prawdziwy klient (sandbox) | `src/TurniejePro.API/Payments/PayPalClient.cs`, cache tokenu `PayPalAccessTokenCache.cs`, kwoty `PayPalMoney.cs` |
+| Atrapa (tryb `Fake`, w pamięci) | `src/TurniejePro.API/Payments/FakePayPalClient.cs` |
+| Rejestracja w DI | `PaymentsServiceCollectionExtensions.AddPayPal` (w `Program.cs`) |
+| `GET /api/v1/payments/config` | `src/TurniejePro.API/Controllers/PaymentsController.cs` |
+| Błąd operatora → `502` | `PaymentProviderException` w `DomainExceptionHandler` |
+| Testy | `tests/TurniejePro.Tests/PayPalConfigurationTests.cs`, `PayPalClientTests.cs` (poziomy A i B) |
+
+Szczegóły klienta:
+
+- Każde żądanie zmieniające stan ma nagłówek `PayPal-Request-Id` równy `Id` płatności, więc ponowione kliknięcie nie utworzy drugiego zamówienia, pobrania ani zwrotu.
+- Gdy PayPal odpowie `ORDER_ALREADY_CAPTURED`, klient odczytuje zamówienie i zwraca jego stan zamiast błędu.
+- Kwota idzie do PayPala jako tekst z kropką (`5000` groszy → `"50.00"`). Zamówienie ma `custom_id` = `Id` drużyny i `invoice_id` = `Id` płatności.
+- Odmowy PayPala i błędy sieci kończą się `PaymentProviderException` (`502`) z polskim komunikatem; techniczna odpowiedź PayPala trafia tylko do logów.
+
+Dla Blazora: gdy `GET /payments/config` zwróci `mode: "Fake"`, zamiast przycisku PayPal pokazujemy zwykły przycisk „Zapłać (tryb testowy)”, który od razu wywołuje `order` i `capture`. `clientId` jest wtedy `null`.
+
+## Testowanie bez prawdziwych pieniędzy
+
+| Poziom | Co sprawdza | Gdzie | Pieniądze |
+|---|---|---|---|
+| **A. Atrapa (`Fake`)** | cała logika: statusy, uprawnienia, kwoty, idempotencja, akceptacja tylko opłaconych, zwrot | testy automatyczne w CI, praca lokalna bez konta PayPal | żadne |
+| **B. Prawdziwy klient na nagranych odpowiedziach** | że wysyłamy poprawne żądania (adresy, nagłówki, JSON) i rozumiemy odpowiedzi PayPala; atrapa `HttpMessageHandler` z odpowiedziami z dokumentacji PayPala | testy automatyczne w CI | żadne |
+| **C. Sandbox PayPala** | prawdziwe okienko PayPal, logowanie kontem testowym, zwrot widoczny w panelu sandboxa | ręcznie, przed demo | fikcyjne saldo sandboxa |
+
+### Jak przygotować sandbox (jedna osoba w zespole)
+
+1. Załóż darmowe konto deweloperskie na **developer.paypal.com** (wystarczy zwykłe konto PayPal).
+2. **Apps & Credentials → Sandbox → Create App**. Skopiuj `Client ID` i `Secret`.
+3. **Testing Tools → Sandbox Accounts**: PayPal tworzy dwa konta testowe – *Business* (sprzedawca, czyli nasza aplikacja) i *Personal* (kupujący z fikcyjnym saldem). Hasło konta kupującego ustawisz w szczegółach konta.
+4. U siebie, w głównym folderze repozytorium:
+
+   ```bash
+   dotnet user-secrets set "PayPal:ClientId" "<client-id>" --project src/TurniejePro.Api
+   dotnet user-secrets set "PayPal:Secret" "<secret>" --project src/TurniejePro.Api
+   dotnet user-secrets set "PayPal:Mode" "Sandbox" --project src/TurniejePro.Api
+   ```
+
+5. Dane konta testowego kupującego (e-mail i hasło sandboxa) przekaż zespołowi poza repozytorium. To konto bez prawdziwych pieniędzy, ale i tak nie wpisujemy go do kodu.
+
+### Scenariusz ręcznego testu (sandbox)
+
+1. Organizator tworzy turniej z opłatą 50 zł i otwiera zapisy.
+2. Kapitan zgłasza drużynę: status „Oczekuje”, płatność „Nieopłacone”. Organizator próbuje zaakceptować → komunikat o braku płatności.
+3. Kapitan klika „Zapłać przez PayPal”, loguje się kontem testowym kupującego, zatwierdza → „Opłacone”.
+4. W panelu sandboxa (konto *Business* → Activity) widać wpłatę 50,00 PLN.
+5. Organizator akceptuje zgłoszenie; drugą drużynę (też opłaconą) odrzuca → „Zwrócono”, w panelu sandboxa widać zwrot.
+6. Podsumowanie wpłat turnieju: 2 wpłaty, zebrano 100,00 zł, zwrócono 50,00 zł.
+
+## Podsumowanie wpłat dla organizatora
+
+Organizator widzi w panelu turnieju (i w skrócie w „Moich turniejach”), ile zebrał. Bez żadnych przelewów: w modelu A pieniądze są na koncie aplikacji, a podsumowanie mówi, ile z nich należy się organizatorowi.
+
+`GET /api/v1/tournaments/{id}/payments/summary` → `PaymentSummaryResponse`:
+
+| Pole | Znaczenie |
+|---|---|
+| `EntryFee` | opłata za zgłoszenie |
+| `PaidTeams` | liczba drużyn z płatnością `Completed` (aktualnie opłaconych) |
+| `UnpaidTeams` | zgłoszenia oczekujące bez płatności |
+| `RefundedTeams` | zgłoszenia ze zwrotem |
+| `CollectedAmount` | suma aktualnie opłaconych wpłat (bez zwróconych) |
+| `RefundedAmount` | suma zwrotów |
+| `Currency` | `PLN` |
+
+## Model rozliczeń i uwaga prawna
+
+**W projekcie stosujemy model A**: kapitan płaci aplikacji (jedno konto sprzedawcy w sandboxie), a organizator widzi podsumowanie wpłat. Wypłat dla organizatorów nie realizujemy.
+
+> **Uwaga: na produkcji model A wymagałby licencji i wielu formalności. Ten opis nie jest poradą prawną, tylko zarysem do projektu.**
+>
+> Przyjmowanie pieniędzy od uczestników i przekazywanie ich organizatorom to w Unii Europejskiej **usługa płatnicza** w rozumieniu dyrektywy **PSD2** (2015/2366), wdrożonej w Polsce **ustawą z 19 sierpnia 2011 r. o usługach płatniczych**. Prowadzenie takiej działalności wymaga zwykle:
+>
+> - **zezwolenia KNF** na działalność krajowej instytucji płatniczej albo wpisu do rejestru małych instytucji płatniczych (z limitami obrotów) lub działania jako agent podmiotu licencjonowanego; wyjątki (np. dla agenta handlowego) są wąskie i trzeba je ocenić z prawnikiem,
+> - obowiązków z **ustawy o przeciwdziałaniu praniu pieniędzy oraz finansowaniu terroryzmu** (weryfikacja tożsamości klientów – KYC, monitorowanie transakcji, zgłaszanie podejrzanych),
+> - **wydzielenia i ochrony środków klientów** (pieniądze organizatorów nie mogą mieszać się z pieniędzmi firmy),
+> - **firmowego konta PayPal** przeszłego przez weryfikację PayPala oraz akceptacji jego regulaminu dla sprzedawców,
+> - **regulaminu serwisu i polityki zwrotów** zgodnych z **ustawą o prawach konsumenta**, a przy danych osobowych także z **RODO**,
+> - rozliczeń **podatkowych** (ewidencja sprzedaży, faktury lub paragony, VAT od usług platformy).
+>
+> Dlatego prawdziwe serwisy turniejowe zwykle **nie trzymają cudzych pieniędzy**: korzystają z rozwiązania typu marketplace u operatora płatności (np. **PayPal Commerce Platform**), gdzie każdy organizator podłącza własne konto sprzedawcy i to operator, a nie serwis, przekazuje pieniądze. Ewentualnie płatność trafia od razu do organizatora (pole `payee` w zamówieniu). Wybór i wdrożenie takiego modelu to poza zakresem projektu.
+
+## Podział pracy i kolejność
+
+| Krok | Zadanie | Kto | Zależy od |
+|---|---|---|---|
+| 1 | KAN-282 Decyzja i dokumentacja (ten dokument) | Radosław Kawa | — |
+| 2 | KAN-288 Konfiguracja sandbox, sekrety, `IPayPalClient` z atrapą | Radosław Kawa | 1 |
+| 2 | KAN-296 `EntryFee` w turnieju + migracja | Adam Bednarski | 1 |
+| 2 | KAN-298 Model `Payment` + migracja | Adam Bednarski | 1 |
+| 3 | KAN-297 Opłata w formularzu tworzenia turnieju | Bartłomiej Latocha | 296 |
+| 3 | KAN-299 Endpoint utworzenia zamówienia | Radosław Kawa | 288, 296, 298 |
+| 4 | KAN-306 Potwierdzenie płatności, status wpłaty, akceptacja tylko opłaconych | Radosław Kawa | 299 |
+| 4 | KAN-307 Przycisk PayPal w Blazorze (JS SDK, JS interop) | Bartłomiej Latocha | kontrakt z tego dokumentu |
+| 5 | KAN-308 Zwrot przy odrzuceniu opłaconego zgłoszenia | Radosław Kawa | 306 |
+| 5 | Podsumowanie wpłat: endpoint + widok w panelu organizatora (nowe zadanie) | Radosław Kawa, Bartłomiej Latocha | 306 |
+| — | Testy płatności (poziomy A i B) | Paweł Szczypior | 299–308 |
+
+Frontend może zaczynać od razu, bo kontrakt jest opisany powyżej, a w trybie `Fake` backend odpowiada bez konta PayPal.
+
+## Kryteria akceptacji epiku
+
+Na czystej bazie, w trybie `Sandbox`:
+
+1. Organizator tworzy turniej z opłatą; opłatę może zmienić tylko w szkicu.
+2. Kapitan zgłasza drużynę i płaci przyciskiem PayPal kontem testowym; zgłoszenie zmienia się na „Opłacone”.
+3. Organizator nie może zaakceptować nieopłaconego zgłoszenia w płatnym turnieju (komunikat), a opłacone akceptuje.
+4. Odrzucenie opłaconego zgłoszenia zwraca pieniądze (widać w panelu sandboxa) i ustawia „Zwrócono”.
+5. Podsumowanie wpłat pokazuje liczbę wpłat, zebraną kwotę i zwroty.
+6. Turniej bezpłatny działa jak przed wprowadzeniem płatności.
+7. Testy automatyczne (tryb `Fake` i nagrane odpowiedzi) przechodzą w CI bez dostępu do PayPala; `Secret` nie występuje w repozytorium.
+
+## Historia decyzji
+
+| Data | Decyzja | Zadanie |
+|---|---|---|
+| 28.11.2026 | PayPal Orders v2 w trybie sandbox; potwierdzenie płatności po stronie serwera; bez webhooków | KAN-282 |
+| 28.11.2026 | Model rozliczeń A: wpłaty na konto aplikacji, organizator widzi podsumowanie wpłat, bez wypłat | KAN-282 |
+| 28.11.2026 | Kolejność: zgłoszenie → płatność → akceptacja; odrzucenie opłaconego = zwrot | KAN-282 |
+| 28.11.2026 | Opłata zmieniana tylko w szkicu; kwoty w groszach w bazie, w złotych w API; waluta PLN | KAN-282 |
+| 28.11.2026 | Tryb `Fake` (atrapa PayPala) domyślny w Development i w testach | KAN-282 |

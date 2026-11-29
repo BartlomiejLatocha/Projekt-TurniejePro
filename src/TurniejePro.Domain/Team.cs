@@ -51,27 +51,59 @@ public class Team
 
     public ICollection<Player> Players { get; set; } = new List<Player>();
 
-    /// <summary>Płatność wpisowego przypisana do zgłoszenia drużyny (null przed rozpoczęciem płatności).</summary>
-    public TeamPayment? Payment { get; private set; }
+    /// <summary>Historia prób płatności wpisowego dla tego zgłoszenia.</summary>
+    public ICollection<Payment> Payments { get; set; } = new List<Payment>();
 
-    /// <summary>Czy opłata wpisowa za zgłoszenie została potwierdzona.</summary>
-    public bool IsPaid => Payment?.Status == PaymentStatus.Paid;
+    /// <summary>Czy opłata wpisowa za zgłoszenie została zaksięgowana.</summary>
+    public bool IsPaid => Payments.Any(p => p.Status == PaymentStatus.Completed);
 
     /// <summary>
-    /// Rejestruje lub aktualizuje zamówienie PayPal dla zgłoszenia drużyny.
+    /// Tworzy nową próbę płatności dla zgłoszenia drużyny (kwota w groszach).
     /// </summary>
-    public TeamPayment RegisterPaymentOrder(decimal amount, string payPalOrderId, string currency = TeamPayment.DefaultCurrency)
+    public Payment CreatePayment(int amount, string currency = Payment.DefaultCurrency, string? payPalOrderId = null)
     {
-        if (Payment is null)
+        if (IsPaid)
         {
-            Payment = new TeamPayment(Id, amount, payPalOrderId, currency);
-        }
-        else
-        {
-            Payment.SetOrder(amount, payPalOrderId, currency);
+            throw new BusinessRuleException("Zgłoszenie zostało już opłacone.");
         }
 
-        return Payment;
+        var payment = new Payment(Id, amount, currency, payPalOrderId);
+        Payments.Add(payment);
+        return payment;
+    }
+
+    /// <summary>Najmniejsza liczba zawodników w drużynie.</summary>
+    public const int MinPlayers = 1;
+
+    /// <summary>Największa liczba zawodników w drużynie.</summary>
+    public const int MaxPlayers = 30;
+
+    /// <summary>Sprawdza, czy liczba zawodników mieści się w dozwolonym zakresie (<see cref="MinPlayers"/>–<see cref="MaxPlayers"/>).</summary>
+    public static void ValidatePlayerCount(int count)
+    {
+        if (count < MinPlayers)
+        {
+            throw new BusinessRuleException($"Drużyna musi mieć co najmniej {MinPlayers} zawodnika.");
+        }
+
+        if (count > MaxPlayers)
+        {
+            throw new BusinessRuleException($"Drużyna może mieć najwyżej {MaxPlayers} zawodników.");
+        }
+    }
+
+    /// <summary>
+    /// Zastępuje cały skład drużyny. Liczba zawodników i numery na koszulkach są sprawdzane przed zmianą składu.
+    /// </summary>
+    public void ReplacePlayers(IReadOnlyList<(string FullName, int? JerseyNumber)> players)
+    {
+        ValidatePlayerCount(players.Count);
+
+        Players.Clear();
+        foreach (var (fullName, jerseyNumber) in players)
+        {
+            AddPlayer(fullName, jerseyNumber);
+        }
     }
 
     protected Team()

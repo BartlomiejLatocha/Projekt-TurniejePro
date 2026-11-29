@@ -1,17 +1,17 @@
 namespace TurniejePro.Domain.Enums;
 
 /// <summary>
-/// Status płatności wpisowego za zgłoszenie drużyny do turnieju.
+/// Status próby płatności wpisowego za zgłoszenie drużyny do turnieju.
 /// </summary>
 public enum PaymentStatus
 {
-    /// <summary>Zamówienie płatności zostało utworzone i oczekuje na potwierdzenie.</summary>
-    Pending = 1,
+    /// <summary>Płatność utworzona (przed lub po utworzeniu zamówienia w PayPal).</summary>
+    Created = 1,
 
-    /// <summary>Płatność została potwierdzona i zaksięgowana.</summary>
-    Paid = 2,
+    /// <summary>Płatność potwierdzona i zaksięgowana (capture).</summary>
+    Completed = 2,
 
-    /// <summary>Płatność nie powiodła się lub została anulowana.</summary>
+    /// <summary>Płatność nie powiodła się lub została odrzucona.</summary>
     Failed = 3,
 
     /// <summary>Płatność została zwrócona po odrzuceniu zgłoszenia.</summary>

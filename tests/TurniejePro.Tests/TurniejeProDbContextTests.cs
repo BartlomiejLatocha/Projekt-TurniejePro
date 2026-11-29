@@ -194,12 +194,81 @@ public class TurniejeProDbContextTests : IDisposable
     }
 
     [Fact]
-    public async Task CanPersistAndRetrieveTeamPayment()
+    public async Task CanPersistAndRetrieveTournamentEntryFee()
+    {
+        var tournament = new Tournament(
+            "Turniej Płatny",
+            "Piłka nożna",
+            TournamentFormat.League,
+            DateTimeOffset.UtcNow.AddDays(7),
+            8,
+            entryFee: 125.50m);
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            context.Tournaments.Add(tournament);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(_options))
+        {
+            var saved = await context.Tournaments.FirstOrDefaultAsync(t => t.Id == tournament.Id);
+
+            Assert.NotNull(saved);
+            Assert.Equal(125.50m, saved.EntryFee);
+            Assert.Equal("PLN", saved.EntryFeeCurrency);
+            Assert.True(saved.HasEntryFee);
+        }
+    }
+
+    [Fact]
+    public async Task Migration_AddTournamentEntryFee_ShouldAddColumnsWithPlnDefaults()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+
+        var options = new DbContextOptionsBuilder<TurniejeProDbContext>()
+            .UseSqlite(connection)
+            .Options;
+
+        var tournamentId = Guid.NewGuid();
+
+        await using (var context = new TurniejeProDbContext(options))
+        {
+            var migrator = context.Database.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261122165428_RemoveTeamIsAccepted");
+
+            await context.Database.ExecuteSqlRawAsync(
+                """
+                INSERT INTO Tournaments (Id, Name, Discipline, Format, StartsAt, MaxTeams, Status)
+                VALUES ({0}, 'Turniej Bez Opłaty', 'Szachy', 1, '2030-01-01T00:00:00+00:00', 8, 1);
+                """,
+                tournamentId);
+
+            await migrator.MigrateAsync();
+        }
+
+        await using (var context = new TurniejeProDbContext(options))
+        {
+            var tournament = await context.Tournaments.FindAsync(tournamentId);
+
+            Assert.NotNull(tournament);
+            Assert.Equal(0m, tournament.EntryFee);
+            Assert.Equal("PLN", tournament.EntryFeeCurrency);
+            Assert.False(tournament.HasEntryFee);
+            Assert.Empty(await context.Database.GetPendingMigrationsAsync());
+        }
+    }
+
+    [Fact]
+    public async Task CanPersistAndRetrievePaymentsForTeam()
     {
         var tournament = new Tournament("Turniej Płatny", "Piłka nożna", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(5), 8);
         var team = new Team("Orły", tournament.Id, Guid.NewGuid(), "orly@example.com");
-        var payment = team.RegisterPaymentOrder(75.50m, "ORDER-123");
-        payment.MarkAsPaid("CAP-456");
+        var failed = team.CreatePayment(7550, payPalOrderId: "ORDER-FAIL");
+        failed.MarkAsFailed();
+        var completed = team.CreatePayment(7550, payPalOrderId: "ORDER-123");
+        completed.MarkAsCompleted("CAP-456");
 
         await using (var context = new TurniejeProDbContext(_options))
         {
@@ -214,22 +283,22 @@ public class TurniejeProDbContextTests : IDisposable
             var saved = await repo.GetWithPlayersAsync(team.Id);
 
             Assert.NotNull(saved);
-            Assert.NotNull(saved.Payment);
+            Assert.Equal(2, saved.Payments.Count);
             Assert.True(saved.IsPaid);
-            Assert.Equal(75.50m, saved.Payment.Amount);
-            Assert.Equal("PLN", saved.Payment.Currency);
-            Assert.Equal(PaymentStatus.Paid, saved.Payment.Status);
-            Assert.Equal("ORDER-123", saved.Payment.PayPalOrderId);
-            Assert.Equal("CAP-456", saved.Payment.PayPalCaptureId);
+            var paid = Assert.Single(saved.Payments, p => p.Status == PaymentStatus.Completed);
+            Assert.Equal(7550, paid.Amount);
+            Assert.Equal("PLN", paid.Currency);
+            Assert.Equal("ORDER-123", paid.PayPalOrderId);
+            Assert.Equal("CAP-456", paid.PayPalCaptureId);
         }
     }
 
     [Fact]
-    public async Task DeletingTeam_ShouldCascadeDeleteTeamPayment()
+    public async Task DeletingTeam_ShouldCascadeDeletePayments()
     {
         var tournament = new Tournament("Turniej");
         var team = new Team("Orły", tournament.Id);
-        team.RegisterPaymentOrder(50m, "ORDER-DEL");
+        team.CreatePayment(5000, payPalOrderId: "ORDER-DEL");
 
         await using (var context = new TurniejeProDbContext(_options))
         {
@@ -248,7 +317,7 @@ public class TurniejeProDbContextTests : IDisposable
 
         await using (var context = new TurniejeProDbContext(_options))
         {
-            Assert.Empty(await context.TeamPayments.ToListAsync());
+            Assert.Empty(await context.Payments.ToListAsync());
         }
     }
 
@@ -258,8 +327,8 @@ public class TurniejeProDbContextTests : IDisposable
         var tournament = new Tournament("Turniej");
         var team1 = new Team("Orły", tournament.Id);
         var team2 = new Team("Sokoły", tournament.Id);
-        team1.RegisterPaymentOrder(50m, "ORDER-DUP");
-        team2.RegisterPaymentOrder(50m, "ORDER-DUP");
+        team1.CreatePayment(5000, payPalOrderId: "ORDER-DUP");
+        team2.CreatePayment(5000, payPalOrderId: "ORDER-DUP");
 
         await using var context = new TurniejeProDbContext(_options);
         context.Tournaments.Add(tournament);
@@ -269,30 +338,7 @@ public class TurniejeProDbContextTests : IDisposable
     }
 
     [Fact]
-    public async Task DuplicateTeamPaymentForSameTeam_ShouldThrowDbUpdateException()
-    {
-        var tournament = new Tournament("Turniej");
-        var team = new Team("Orły", tournament.Id);
-        team.RegisterPaymentOrder(50m, "ORDER-1");
-
-        await using (var context = new TurniejeProDbContext(_options))
-        {
-            context.Tournaments.Add(tournament);
-            context.Teams.Add(team);
-            await context.SaveChangesAsync();
-        }
-
-        await using (var context = new TurniejeProDbContext(_options))
-        {
-            var duplicatePayment = new TeamPayment(team.Id, 50m, "ORDER-2");
-            context.TeamPayments.Add(duplicatePayment);
-
-            await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-        }
-    }
-
-    [Fact]
-    public async Task Migration_AddTeamPayment_ShouldCreateTableAndPreserveExistingTeams()
+    public async Task Migration_AddPayments_ShouldCreateTableAndPreserveExistingTeams()
     {
         await using var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
@@ -307,12 +353,12 @@ public class TurniejeProDbContextTests : IDisposable
         await using (var context = new TurniejeProDbContext(options))
         {
             var migrator = context.Database.GetService<IMigrator>();
-            await migrator.MigrateAsync("20261122165428_RemoveTeamIsAccepted");
+            await migrator.MigrateAsync("20261129175600_AddTournamentEntryFee");
 
             await context.Database.ExecuteSqlRawAsync(
                 """
-                INSERT INTO Tournaments (Id, Name, Discipline, Format, StartsAt, MaxTeams, Status)
-                VALUES ({0}, 'Turniej Migracji', 'Szachy', 1, '2030-01-01T00:00:00+00:00', 8, 1);
+                INSERT INTO Tournaments (Id, Name, Discipline, Format, StartsAt, MaxTeams, Status, EntryFee, EntryFeeCurrency)
+                VALUES ({0}, 'Turniej Migracji', 'Szachy', 1, '2030-01-01T00:00:00+00:00', 8, 1, 50.0, 'PLN');
                 INSERT INTO Teams (Id, TournamentId, Name, Status, RegisteredAt)
                 VALUES ({1}, {0}, 'Drużyna', 1, '2026-01-01T00:00:00+00:00');
                 """,
@@ -324,16 +370,16 @@ public class TurniejeProDbContextTests : IDisposable
 
         await using (var context = new TurniejeProDbContext(options))
         {
-            var team = await context.Teams.Include(t => t.Payment).FirstOrDefaultAsync(t => t.Id == teamId);
+            var team = await context.Teams.Include(t => t.Payments).FirstOrDefaultAsync(t => t.Id == teamId);
 
             Assert.NotNull(team);
-            Assert.Null(team.Payment);
+            Assert.Empty(team.Payments);
             Assert.False(team.IsPaid);
             Assert.Empty(await context.Database.GetPendingMigrationsAsync());
 
-            var payment = team.RegisterPaymentOrder(100m, "ORDER-MIG");
+            var payment = team.CreatePayment(5000, payPalOrderId: "ORDER-MIG");
             await context.SaveChangesAsync();
-            Assert.Equal(PaymentStatus.Pending, payment.Status);
+            Assert.Equal(PaymentStatus.Created, payment.Status);
         }
     }
 }

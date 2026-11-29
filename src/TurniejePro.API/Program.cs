@@ -1,5 +1,7 @@
 using TurniejePro.Api.Auth;
 using TurniejePro.Api.Errors;
+using TurniejePro.Api.Exports;
+using TurniejePro.Api.Payments;
 using TurniejePro.Api.Startup;
 using TurniejePro.Data;
 using TurniejePro.Domain.Scheduling;
@@ -11,9 +13,12 @@ builder.Services.AddDataServices(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddScoped<ScheduleService>();
 builder.Services.AddScoped<MatchResultService>();
+builder.Services.AddScoped<TournamentExportQuery>();
+builder.Services.AddSingleton(TimeProvider.System); // data w nazwie pobieranego pliku; testy mogą podstawić własny zegar
 
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddApiErrorHandling();
+builder.Services.AddPayPal(builder.Configuration); // tryb Fake (domyślny) albo Sandbox; produkcyjny PayPal zablokowany
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi(options =>
@@ -33,7 +38,7 @@ var app = builder.Build();
 await app.InitializeDatabaseAsync();
 
 // Błędy jako ProblemDetails z polskimi tytułami; wyjątki domenowe → 400/404/409 (docs/api-contracts.md)
-app.UseApiErrorHandling();
+app.UseApiErrorHandling();  
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

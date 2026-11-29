@@ -155,31 +155,30 @@ public class TeamTests
     }
 
     [Fact]
-    public void NewTeam_HasNoPaymentAndIsNotPaid()
+    public void NewTeam_HasNoPaymentsAndIsNotPaid()
     {
         var team = new Team("Orły", Guid.NewGuid());
 
-        Assert.Null(team.Payment);
+        Assert.Empty(team.Payments);
         Assert.False(team.IsPaid);
     }
 
     [Fact]
-    public void RegisterPaymentOrder_CreatesAndUpdatesOrderUntilPaid()
+    public void CreatePayment_SupportsMultipleAttemptsAndBlocksAfterCompletion()
     {
         var team = new Team("Orły", Guid.NewGuid());
 
-        var first = team.RegisterPaymentOrder(50m, "ORDER-1");
-        Assert.Same(first, team.Payment);
-        Assert.Equal(PaymentStatus.Pending, team.Payment!.Status);
+        var first = team.CreatePayment(5000, payPalOrderId: "ORDER-1");
+        first.MarkAsFailed();
         Assert.False(team.IsPaid);
 
-        var second = team.RegisterPaymentOrder(50m, "ORDER-2");
-        Assert.Same(first, second);
-        Assert.Equal("ORDER-2", team.Payment.PayPalOrderId);
+        var second = team.CreatePayment(5000, payPalOrderId: "ORDER-2");
+        Assert.Equal(2, team.Payments.Count);
+        Assert.False(team.IsPaid);
 
-        team.Payment.MarkAsPaid("CAP-1");
+        second.MarkAsCompleted("CAP-1");
         Assert.True(team.IsPaid);
 
-        Assert.Throws<BusinessRuleException>(() => team.RegisterPaymentOrder(50m, "ORDER-3"));
+        Assert.Throws<BusinessRuleException>(() => team.CreatePayment(5000, payPalOrderId: "ORDER-3"));
     }
 }

@@ -49,6 +49,7 @@ public sealed class DomainExceptionHandler : IExceptionHandler
     /// </summary>
     public static (int Status, string Title)? Map(Exception exception) => exception switch
     {
+        PaymentProviderException => (StatusCodes.Status502BadGateway, ProblemTitles.PaymentProvider),
         NotFoundException => (StatusCodes.Status404NotFound, ProblemTitles.NotFound),
         ConflictException => (StatusCodes.Status409Conflict, ProblemTitles.Conflict),
         BusinessRuleException => (StatusCodes.Status400BadRequest, ProblemTitles.BusinessRule),

@@ -16,7 +16,7 @@ erDiagram
     TOURNAMENTS ||--o{ MATCHES : "posiada w terminarzu"
     TOURNAMENTS ||--o{ COLLECTIBLE_TOKENS : "udostępnia"
     TEAMS ||--o{ PLAYERS : "składa się z"
-    TEAMS ||--o| TEAM_PAYMENTS : "posiada płatność"
+    TEAMS ||--o{ PAYMENTS : "posiada płatności"
     TEAMS ||--o{ MATCHES : "gra jako gospodarz"
     TEAMS ||--o{ MATCHES : "gra jako gość"
 
@@ -28,6 +28,8 @@ erDiagram
         DateTimeOffset StartsAt "Data i godzina UTC"
         int MaxTeams "Limit drużyn (2-128)"
         int Status "0: Draft, 1: RegistrationOpen, 2: InProgress, 3: Finished"
+        decimal EntryFee "Opłata wpisowa (>= 0, domyślnie 0)"
+        string EntryFeeCurrency "Waluta opłaty (PLN, maks. 3 znaki)"
         Guid OrganizerId "Opcjonalny klucz organizatora"
     }
 
@@ -41,17 +43,17 @@ erDiagram
         DateTimeOffset RegisteredAt "Data zgłoszenia UTC"
     }
 
-    TEAM_PAYMENTS {
+    PAYMENTS {
         Guid Id PK
-        Guid TeamId FK "Unikalny klucz drużyny (Cascade Delete)"
-        decimal Amount "Kwota opłaty (> 0)"
+        Guid TeamId FK "Klucz drużyny (Cascade Delete)"
+        int Amount "Kwota opłaty w groszach (> 0)"
         string Currency "Waluta płatności (PLN, maks. 3 znaki)"
-        int Status "1: Pending, 2: Paid, 3: Failed, 4: Refunded"
-        string PayPalOrderId "Unikalny identyfikator zamówienia PayPal"
+        int Status "1: Created, 2: Completed, 3: Failed, 4: Refunded"
+        string PayPalOrderId "Opcjonalny unikalny identyfikator zamówienia PayPal"
         string PayPalCaptureId "Opcjonalny identyfikator potwierdzenia PayPal"
         string PayPalRefundId "Opcjonalny identyfikator zwrotu PayPal"
         DateTimeOffset CreatedAt "Data utworzenia płatności UTC"
-        DateTimeOffset PaidAt "Opcjonalna data zaksięgowania UTC"
+        DateTimeOffset CompletedAt "Opcjonalna data zaksięgowania UTC"
         DateTimeOffset RefundedAt "Opcjonalna data zwrotu UTC"
     }
 
@@ -100,7 +102,7 @@ erDiagram
 5. **Turniej ↔ Zbieralne tokeny (`1 : N`)**
    * Każdy token należy do turnieju.
    * Nałożony jest unikalny indeks złożony na `(TournamentId, Code)` – w ramach jednego turnieju nie mogą istnieć dwa tokeny o tym samym kodzie.
-6. **Drużyna ↔ Płatność zgłoszenia (`1 : 0..1`)**
-   * Zgłoszenie drużyny może posiadać powiązaną płatność wpisowego (`TeamId` z indeksem unikalnym).
-   * Usunięcie drużyny usuwa powiązaną płatność (`Cascade Delete`).
+6. **Drużyna ↔ Płatności zgłoszenia (`1 : N`)**
+   * Zgłoszenie drużyny może posiadać wiele prób płatności wpisowego (`TeamId`).
+   * Usunięcie drużyny usuwa powiązane płatności (`Cascade Delete`).
    * Identyfikator zamówienia PayPal (`PayPalOrderId`) posiada indeks unikalny.

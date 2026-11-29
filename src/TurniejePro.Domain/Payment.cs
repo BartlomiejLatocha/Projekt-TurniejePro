@@ -4,9 +4,9 @@ using TurniejePro.Domain.Exceptions;
 namespace TurniejePro.Domain;
 
 /// <summary>
-/// Płatność wpisowego powiązana ze zgłoszeniem drużyny do turnieju.
+/// Próba płatności wpisowego powiązana ze zgłoszeniem drużyny do turnieju.
 /// </summary>
-public class TeamPayment
+public class Payment
 {
     /// <summary>Domyślna waluta płatności.</summary>
     public const string DefaultCurrency = "PLN";
@@ -14,81 +14,85 @@ public class TeamPayment
     public Guid Id { get; set; }
     public Guid TeamId { get; set; }
     public Team? Team { get; set; }
-    public decimal Amount { get; private set; }
+
+    /// <summary>Kwota płatności w groszach (np. 5000 oznacza 50,00 PLN).</summary>
+    public int Amount { get; private set; }
+
+    /// <summary>Waluta płatności (PLN).</summary>
     public string Currency { get; private set; } = DefaultCurrency;
-    public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
-    public string PayPalOrderId { get; private set; } = string.Empty;
+
+    public PaymentStatus Status { get; private set; } = PaymentStatus.Created;
+    public string? PayPalOrderId { get; private set; }
     public string? PayPalCaptureId { get; private set; }
     public string? PayPalRefundId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
-    public DateTimeOffset? PaidAt { get; private set; }
+    public DateTimeOffset? CompletedAt { get; private set; }
     public DateTimeOffset? RefundedAt { get; private set; }
 
-    protected TeamPayment()
+    protected Payment()
     {
     }
 
-    public TeamPayment(Guid teamId, decimal amount, string payPalOrderId, string currency = DefaultCurrency)
+    public Payment(Guid teamId, int amount, string currency = DefaultCurrency, string? payPalOrderId = null)
     {
         if (teamId == Guid.Empty)
         {
             throw new ArgumentException("Identyfikator drużyny nie może być pusty.", nameof(teamId));
         }
 
-        var (validatedAmount, normalizedCurrency) = ValidateAmountAndCurrency(amount, currency);
-        var normalizedOrderId = ValidateIdentifier(payPalOrderId, nameof(payPalOrderId), "Identyfikator zamówienia PayPal nie może być pusty.");
+        if (amount <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "Kwota płatności musi być większa od zera.");
+        }
+
+        var normalizedCurrency = ValidateCurrency(currency);
+        var normalizedOrderId = payPalOrderId is null
+            ? null
+            : ValidateIdentifier(payPalOrderId, nameof(payPalOrderId), "Identyfikator zamówienia PayPal nie może być pusty.");
 
         Id = Guid.NewGuid();
         TeamId = teamId;
-        Amount = validatedAmount;
+        Amount = amount;
         Currency = normalizedCurrency;
         PayPalOrderId = normalizedOrderId;
-        Status = PaymentStatus.Pending;
+        Status = PaymentStatus.Created;
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
     /// <summary>
-    /// Przypisuje nowe zamówienie PayPal dla nieopłaconego zgłoszenia (np. po anulowaniu poprzedniej próby).
+    /// Zapisuje identyfikator zamówienia zwrócony przez PayPal Orders API v2.
     /// </summary>
-    public void SetOrder(decimal amount, string payPalOrderId, string currency = DefaultCurrency)
+    public void SetPayPalOrderId(string payPalOrderId)
     {
-        if (Status is PaymentStatus.Paid or PaymentStatus.Refunded)
+        if (Status != PaymentStatus.Created)
         {
-            throw new BusinessRuleException("Nie można utworzyć nowego zamówienia dla opłaconego lub zwróconego zgłoszenia.");
+            throw new BusinessRuleException("Identyfikator zamówienia można przypisać wyłącznie do nowej płatności.");
         }
 
-        var (validatedAmount, normalizedCurrency) = ValidateAmountAndCurrency(amount, currency);
-        var normalizedOrderId = ValidateIdentifier(payPalOrderId, nameof(payPalOrderId), "Identyfikator zamówienia PayPal nie może być pusty.");
-
-        Amount = validatedAmount;
-        Currency = normalizedCurrency;
-        PayPalOrderId = normalizedOrderId;
-        Status = PaymentStatus.Pending;
-        PayPalCaptureId = null;
-        PaidAt = null;
+        PayPalOrderId = ValidateIdentifier(payPalOrderId, nameof(payPalOrderId), "Identyfikator zamówienia PayPal nie może być pusty.");
     }
 
     /// <summary>
     /// Oznacza płatność jako opłaconą po potwierdzeniu (capture) w PayPal.
     /// </summary>
-    public void MarkAsPaid(string payPalCaptureId, DateTimeOffset? paidAt = null)
+    public void MarkAsCompleted(string payPalCaptureId, DateTimeOffset? completedAt = null)
     {
-        if (Status != PaymentStatus.Pending)
+        if (Status != PaymentStatus.Created)
         {
             throw new BusinessRuleException("Potwierdzić można wyłącznie płatność oczekującą na realizację.");
         }
 
         PayPalCaptureId = ValidateIdentifier(payPalCaptureId, nameof(payPalCaptureId), "Identyfikator potwierdzenia PayPal nie może być pusty.");
-        Status = PaymentStatus.Paid;
-        PaidAt = paidAt ?? DateTimeOffset.UtcNow;
+        Status = PaymentStatus.Completed;
+        CompletedAt = completedAt ?? DateTimeOffset.UtcNow;
     }
 
     /// <summary>
-    /// Oznacza oczekującą płatność jako nieudaną lub anulowaną.
+    /// Oznacza nieudaną lub odrzuconą próbę płatności.
     /// </summary>
     public void MarkAsFailed()
     {
-        if (Status != PaymentStatus.Pending)
+        if (Status != PaymentStatus.Created)
         {
             throw new BusinessRuleException("Oznaczyć jako nieudaną można wyłącznie płatność oczekującą.");
         }
@@ -99,30 +103,22 @@ public class TeamPayment
     /// <summary>
     /// Oznacza opłaconą płatność jako zwróconą (np. po odrzuceniu zgłoszenia).
     /// </summary>
-    public void MarkAsRefunded(string payPalRefundId, DateTimeOffset? refundedAt = null)
+    public void MarkAsRefunded(string? payPalRefundId = null, DateTimeOffset? refundedAt = null)
     {
-        if (Status != PaymentStatus.Paid)
+        if (Status != PaymentStatus.Completed)
         {
             throw new BusinessRuleException("Zwrócić można wyłącznie opłaconą płatność.");
         }
 
-        PayPalRefundId = ValidateIdentifier(payPalRefundId, nameof(payPalRefundId), "Identyfikator zwrotu PayPal nie może być pusty.");
+        PayPalRefundId = payPalRefundId is null
+            ? null
+            : ValidateIdentifier(payPalRefundId, nameof(payPalRefundId), "Identyfikator zwrotu PayPal nie może być pusty.");
         Status = PaymentStatus.Refunded;
         RefundedAt = refundedAt ?? DateTimeOffset.UtcNow;
     }
 
-    private static (decimal Amount, string Currency) ValidateAmountAndCurrency(decimal amount, string currency)
+    private static string ValidateCurrency(string currency)
     {
-        if (amount <= 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(amount), "Kwota płatności musi być większa od zera.");
-        }
-
-        if (decimal.Round(amount, 2) != amount)
-        {
-            throw new ArgumentException("Kwota płatności może mieć najwyżej dwie cyfry po przecinku.", nameof(amount));
-        }
-
         if (string.IsNullOrWhiteSpace(currency))
         {
             throw new ArgumentException($"Obsługiwana jest wyłącznie waluta {DefaultCurrency}.", nameof(currency));
@@ -134,7 +130,7 @@ public class TeamPayment
             throw new ArgumentException($"Obsługiwana jest wyłącznie waluta {DefaultCurrency}.", nameof(currency));
         }
 
-        return (amount, normalizedCurrency);
+        return normalizedCurrency;
     }
 
     private static string ValidateIdentifier(string value, string paramName, string errorMessage)
