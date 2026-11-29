@@ -34,6 +34,72 @@ public class TeamPaymentService
     {
         ArgumentNullException.ThrowIfNull(team);
         ArgumentNullException.ThrowIfNull(tournament);
+        EnsureCanPay(team, tournament);
+
+        var amount = ToMinorUnits(tournament.EntryFee);
+        var payment = team.CreatePayment(amount, tournament.EntryFeeCurrency);
+
+        var order = await _payPal.CreateOrderAsync(
+            new PayPalOrderRequest(payment.Id, team.Id, amount, payment.Currency, Describe(tournament, team)),
+            cancellationToken);
+
+        payment.SetPayPalOrderId(order.OrderId);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new PaymentOrder(payment.Id, order.OrderId, amount, payment.Currency);
+    }
+
+    /// <summary>
+    /// Potwierdza płatność po zatwierdzeniu jej przez płacącego w okienku PayPal (KAN-306): pobiera pieniądze
+    /// (<c>capture</c>) i sprawdza w odpowiedzi PayPala status <c>COMPLETED</c>, kwotę, walutę i drużynę.
+    /// Ponowne wywołanie dla potwierdzonej płatności zwraca jej stan bez kontaktu z PayPalem.
+    /// </summary>
+    /// <exception cref="ConflictException">Zamówienie nie należy do drużyny albo drużyna opłaciła już inne zamówienie (409).</exception>
+    /// <exception cref="BusinessRuleException">Reguły jak przy zamówieniu, nieudana próba albo PayPal nie potwierdził płatności (400).</exception>
+    /// <exception cref="PaymentProviderException">PayPal odmówił albo nie odpowiada (502).</exception>
+    public async Task<TeamPaymentState> CaptureAsync(Team team, Tournament tournament, string orderId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(team);
+        ArgumentNullException.ThrowIfNull(tournament);
+        ArgumentException.ThrowIfNullOrWhiteSpace(orderId);
+
+        var payment = team.Payments.FirstOrDefault(p => string.Equals(p.PayPalOrderId, orderId.Trim(), StringComparison.Ordinal))
+            ?? throw new ConflictException("To zamówienie PayPal nie należy do tej drużyny.");
+
+        switch (payment.Status)
+        {
+            case PaymentStatus.Completed:
+            case PaymentStatus.Refunded:
+                return TeamPaymentState.For(team, tournament);
+            case PaymentStatus.Failed:
+                throw new BusinessRuleException("Ta próba płatności się nie powiodła. Kliknij „Zapłać przez PayPal” jeszcze raz.");
+        }
+
+        // Drużyna opłaciła już inne zamówienie (np. w drugiej karcie): tego nie pobieramy, więc płacący nic nie traci
+        EnsureCanPay(team, tournament);
+
+        var capture = await _payPal.CaptureOrderAsync(payment.PayPalOrderId!, payment.Id, cancellationToken);
+
+        if (!capture.IsCompleted
+            || capture.CaptureId is null
+            || capture.Amount != payment.Amount
+            || !string.Equals(capture.Currency, payment.Currency, StringComparison.OrdinalIgnoreCase)
+            || capture.TeamId != team.Id)
+        {
+            payment.MarkAsFailed();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            throw new BusinessRuleException(
+                $"PayPal nie potwierdził płatności (status: {capture.Status}). Spróbuj zapłacić ponownie albo skontaktuj się z organizatorem.");
+        }
+
+        payment.MarkAsCompleted(capture.CaptureId);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return TeamPaymentState.For(team, tournament);
+    }
+
+    private static void EnsureCanPay(Team team, Tournament tournament)
+    {
         if (team.TournamentId != tournament.Id)
         {
             throw new ArgumentException("Drużyna nie należy do podanego turnieju.", nameof(tournament));
@@ -58,18 +124,6 @@ public class TeamPaymentService
         {
             throw new ConflictException("Zgłoszenie jest już opłacone.");
         }
-
-        var amount = ToMinorUnits(tournament.EntryFee);
-        var payment = team.CreatePayment(amount, tournament.EntryFeeCurrency);
-
-        var order = await _payPal.CreateOrderAsync(
-            new PayPalOrderRequest(payment.Id, team.Id, amount, payment.Currency, Describe(tournament, team)),
-            cancellationToken);
-
-        payment.SetPayPalOrderId(order.OrderId);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return new PaymentOrder(payment.Id, order.OrderId, amount, payment.Currency);
     }
 
     /// <summary>Kwota w złotych (najwyżej 2 miejsca po przecinku) na grosze.</summary>

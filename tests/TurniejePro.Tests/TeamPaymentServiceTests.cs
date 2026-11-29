@@ -104,6 +104,107 @@ public class TeamPaymentServiceTests
         Assert.EndsWith("…", description, StringComparison.Ordinal);
     }
 
+    // --- Potwierdzenie płatności (KAN-306) ---
+
+    [Fact]
+    public async Task Capture_Completed_MarksPaymentAsPaid()
+    {
+        var (tournament, team) = Create(entryFee: 50m);
+        var payment = team.CreatePayment(5000, payPalOrderId: "ORDER-1");
+        var payPal = new RecordingPayPal { Capture = id => new PayPalCapture(id, "COMPLETED", "CAPTURE-1", 5000, "PLN", team.Id) };
+        var unitOfWork = new SaveCounter();
+
+        var state = await new TeamPaymentService(unitOfWork, payPal).CaptureAsync(team, tournament, " ORDER-1 ");
+
+        Assert.Equal((TeamPaymentStatus.Paid, 5000, "PLN"), (state.Status, state.Amount, state.Currency));
+        Assert.Equal(("CAPTURE-1", PaymentStatus.Completed), (payment.PayPalCaptureId, payment.Status));
+        Assert.Equal(1, unitOfWork.Saves);
+    }
+
+    public static TheoryData<string, string?, int, string, bool> NotConfirmedCaptures => new()
+    {
+        { "PENDING", "CAPTURE-1", 5000, "PLN", true },
+        { "DECLINED", "CAPTURE-1", 5000, "PLN", true },
+        { "COMPLETED", null, 5000, "PLN", true },
+        { "COMPLETED", "CAPTURE-1", 4000, "PLN", true },
+        { "COMPLETED", "CAPTURE-1", 5000, "EUR", true },
+        { "COMPLETED", "CAPTURE-1", 5000, "PLN", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(NotConfirmedCaptures))]
+    public async Task Capture_NotConfirmedByPayPal_MarksAttemptFailed(string status, string? captureId, int amount, string currency, bool sameTeam)
+    {
+        var (tournament, team) = Create(entryFee: 50m);
+        var payment = team.CreatePayment(5000, payPalOrderId: "ORDER-1");
+        var payPal = new RecordingPayPal { Capture = id => new PayPalCapture(id, status, captureId, amount, currency, sameTeam ? team.Id : Guid.NewGuid()) };
+        var unitOfWork = new SaveCounter();
+
+        var exception = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            new TeamPaymentService(unitOfWork, payPal).CaptureAsync(team, tournament, "ORDER-1"));
+
+        Assert.Contains(status, exception.Message, StringComparison.Ordinal);
+        Assert.Equal(PaymentStatus.Failed, payment.Status);
+        Assert.Equal(1, unitOfWork.Saves);
+        Assert.Equal(TeamPaymentStatus.Unpaid, TeamPaymentState.For(team, tournament).Status);
+    }
+
+    [Fact]
+    public async Task Capture_DoesNotCallPayPal_WhenNotAllowed()
+    {
+        var payPal = new RecordingPayPal { Capture = _ => throw new InvalidOperationException("Nie powinno dojść do PayPala.") };
+        var service = new TeamPaymentService(new SaveCounter(), payPal);
+        var (tournament, team) = Create(entryFee: 50m);
+        team.CreatePayment(5000, payPalOrderId: "ORDER-1");
+
+        await Assert.ThrowsAsync<ConflictException>(() => service.CaptureAsync(team, tournament, "OBCE"));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CaptureAsync(team, tournament, " "));
+
+        tournament.Start();
+        await Assert.ThrowsAsync<BusinessRuleException>(() => service.CaptureAsync(team, tournament, "ORDER-1"));
+
+        Assert.Equal(0, payPal.Captures);
+    }
+
+    [Fact]
+    public async Task Capture_RefundedPayment_ReturnsStateWithoutPayPal()
+    {
+        var (tournament, team) = Create(entryFee: 50m);
+        var payment = team.CreatePayment(5000, payPalOrderId: "ORDER-1");
+        payment.MarkAsCompleted("CAPTURE-1");
+        payment.MarkAsRefunded("REFUND-1");
+        var payPal = new RecordingPayPal();
+
+        var state = await new TeamPaymentService(new SaveCounter(), payPal).CaptureAsync(team, tournament, "ORDER-1");
+
+        Assert.Equal(TeamPaymentStatus.Refunded, state.Status);
+        Assert.NotNull(state.RefundedAt);
+        Assert.Equal(0, payPal.Captures);
+    }
+
+    // --- Stan opłaty ---
+
+    [Fact]
+    public void State_FollowsPaymentsAndEntryFee()
+    {
+        var (free, freeTeam) = Create(entryFee: 0m);
+        Assert.Equal(new TeamPaymentState(TeamPaymentStatus.NotRequired, 0, "PLN", null, null), TeamPaymentState.For(freeTeam, free));
+
+        var (paid, team) = Create(entryFee: 30m);
+        Assert.Equal(new TeamPaymentState(TeamPaymentStatus.Unpaid, 3000, "PLN", null, null), TeamPaymentState.For(team, paid));
+
+        team.CreatePayment(3000, payPalOrderId: "A").MarkAsFailed();
+        Assert.Equal(TeamPaymentStatus.Unpaid, TeamPaymentState.For(team, paid).Status);
+
+        var completed = team.CreatePayment(3000, payPalOrderId: "B");
+        completed.MarkAsCompleted("CAPTURE-B");
+        var state = TeamPaymentState.For(team, paid);
+        Assert.Equal((TeamPaymentStatus.Paid, 3000, completed.CompletedAt), (state.Status, state.Amount, state.PaidAt));
+
+        completed.MarkAsRefunded();
+        Assert.Equal(TeamPaymentStatus.Refunded, TeamPaymentState.For(team, paid).Status);
+    }
+
     private static (Tournament Tournament, Team Team) Create(decimal entryFee)
     {
         var tournament = new Tournament("Puchar Wiosny", "volleyball", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(7), 8, entryFee: entryFee);
@@ -128,8 +229,15 @@ public class TeamPaymentServiceTests
             return Task.FromResult(new PayPalOrder($"ORDER-{Requests.Count}", "CREATED"));
         }
 
-        public Task<PayPalCapture> CaptureOrderAsync(string orderId, Guid paymentId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public Func<string, PayPalCapture>? Capture { get; init; }
+
+        public int Captures { get; private set; }
+
+        public Task<PayPalCapture> CaptureOrderAsync(string orderId, Guid paymentId, CancellationToken cancellationToken = default)
+        {
+            Captures++;
+            return Task.FromResult(Capture!(orderId));
+        }
 
         public Task<PayPalRefund> RefundCaptureAsync(string captureId, int amount, string currency, Guid paymentId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
