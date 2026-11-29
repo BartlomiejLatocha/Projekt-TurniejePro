@@ -206,10 +206,33 @@ Błędy PayPala (np. kapitan nie zatwierdził płatności w okienku: „Płatno�
 
 Ograniczenia, świadomie pominięte w projekcie studenckim:
 
-- Dwa równoczesne `capture` dwóch różnych zamówień tej samej drużyny (w tej samej chwili) mogą pobrać pieniądze dwa razy. Organizator zobaczy wtedy dwie wpłaty i może zwrócić jedną przez panel sandboxa.
+- Dwa równoczesne `capture` dwóch różnych zamówień tej samej drużyny (w tej samej chwili) mogą pobrać pieniądze dwa razy. Odrzucenie zgłoszenia zwraca wtedy obie wpłaty (KAN-308); przy akceptacji nadwyżkę trzeba zwrócić ręcznie w panelu sandboxa.
 - Status `PENDING` (płatność w weryfikacji, w sandboxie praktycznie nie występuje) traktujemy jak nieudany; bez webhooków PayPala nie dowiemy się o późniejszym zaksięgowaniu.
 
 Pliki: `TeamPaymentsController` (endpointy), `TeamPaymentService.CaptureAsync`, `Domain/Payments/TeamPaymentState.cs`, kontrakty `CapturePaymentRequest`, `TeamPaymentResponse`, `TeamPaymentStatus`; testy `PaymentCaptureIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
+
+### Stan wdrożenia (KAN-308): zwrot przy odrzuceniu
+
+`PATCH /api/v1/teams/{id}/reject` (organizator turnieju, admin) dla opłaconego zgłoszenia:
+
+1. Te same sprawdzenia co wcześniej (drużyna i turniej istnieją, uprawnienia, turniej nierozpoczęty).
+2. `TeamPaymentService.RefundAsync` zwraca w PayPalu **każdą** potwierdzoną płatność drużyny (`POST /v2/payments/captures/{captureId}/refund`, pełna kwota, `PayPal-Request-Id` = `Id` płatności).
+3. Dopiero gdy PayPal przyjął wszystkie zwroty (`COMPLETED` albo `PENDING`), płatności dostają `Refunded`, `PayPalRefundId` i `RefundedAt`, a zgłoszenie `Rejected`. Zapis jest jeden, wspólny.
+4. Odpowiedź `200` z `TeamResponse`: `status: Rejected`, `paymentStatus: Refunded`.
+
+| Sytuacja | Wynik |
+|---|---|
+| Zgłoszenie nieopłacone (albo turniej bezpłatny) | zwykłe odrzucenie, bez kontaktu z PayPalem |
+| Zgłoszenie zaakceptowane i opłacone | odrzucenie ze zwrotem (zanim turniej się rozpocznie) |
+| Ponowne odrzucenie | `200`, drugi zwrot się nie wykonuje |
+| PayPal odmówi albo nie odpowiada | `502`, zgłoszenie i płatność bez zmian, można spróbować ponownie |
+| Kapitan po zwrocie próbuje zapłacić | `400`, zgłoszenie odrzucone |
+
+Jeśli PayPal wykona zwrot, a zapis w bazie się nie uda, ponowne odrzucenie wyśle ten sam `PayPal-Request-Id`, więc PayPal odpowie tym samym zwrotem zamiast zwracać pieniądze drugi raz.
+
+Uwaga dla UI: przycisk „Odrzuć” w panelu organizatora działa od razu. Przy opłaconym zgłoszeniu warto dodać potwierdzenie („Wpisowe 50,00 zł wróci do kapitana. Odrzucić?”).
+
+Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `PaymentRefundIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
 
 ## Testowanie bez prawdziwych pieniędzy
 

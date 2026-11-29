@@ -5,6 +5,7 @@ using TurniejePro.Api.Auth;
 using TurniejePro.Api.Mapping;
 using TurniejePro.Contracts.Teams;
 using TurniejePro.Domain;
+using TurniejePro.Domain.Payments;
 using TurniejePro.Domain.Repositories;
 
 namespace TurniejePro.Api.Controllers;
@@ -15,11 +16,13 @@ public class TeamsController : ControllerBase
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuthorizationService _authorizationService;
+    private readonly TeamPaymentService _payments;
 
-    public TeamsController(IUnitOfWork unitOfWork, IAuthorizationService authorizationService)
+    public TeamsController(IUnitOfWork unitOfWork, IAuthorizationService authorizationService, TeamPaymentService payments)
     {
         _unitOfWork = unitOfWork;
         _authorizationService = authorizationService;
+        _payments = payments;
     }
 
     /// <summary>
@@ -187,7 +190,8 @@ public class TeamsController : ControllerBase
     }
 
     /// <summary>
-    /// Odrzuca zgłoszenie drużyny (Wymaga polityki AcceptApplications).
+    /// Odrzuca zgłoszenie drużyny (organizator turnieju albo admin). Opłacone wpisowe wraca do kapitana przez PayPal
+    /// (KAN-308), a odpowiedź ma wtedy <c>paymentStatus: Refunded</c>.
     /// </summary>
     [HttpPatch("{id:guid}/reject")]
     [Authorize]
@@ -196,6 +200,7 @@ public class TeamsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
     public async Task<IActionResult> RejectTeam(Guid id, CancellationToken cancellationToken)
     {
         var team = await _unitOfWork.Teams.GetWithPlayersAsync(id, cancellationToken);
@@ -236,6 +241,8 @@ public class TeamsController : ControllerBase
             });
         }
 
+        // Opłacone zgłoszenie: najpierw zwrot w PayPalu (KAN-308). Gdy PayPal odmówi (502), zgłoszenie zostaje bez zmian
+        await _payments.RefundAsync(team, cancellationToken);
         team.Reject();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

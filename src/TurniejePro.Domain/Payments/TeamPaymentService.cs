@@ -98,6 +98,40 @@ public class TeamPaymentService
         return TeamPaymentState.For(team, tournament);
     }
 
+    /// <summary>
+    /// Zwraca w PayPalu wszystkie potwierdzone płatności drużyny i oznacza je jako zwrócone (KAN-308). Wywołujący
+    /// zapisuje zmiany razem z odrzuceniem zgłoszenia. Zwykle płatność jest jedna; kilka zdarza się tylko przy dwóch
+    /// równoczesnych pobraniach, a wtedy zwracamy wszystkie. Każdy zwrot ma klucz idempotencji równy <c>Id</c>
+    /// płatności, więc ponowienie po błędzie nie zwróci pieniędzy drugi raz.
+    /// </summary>
+    /// <returns>Liczba zwróconych płatności (0, gdy drużyna nic nie zapłaciła).</returns>
+    /// <exception cref="PaymentProviderException">PayPal odmówił albo nie odpowiada (502); nic nie zostaje zmienione.</exception>
+    public async Task<int> RefundAsync(Team team, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(team);
+
+        var paid = team.Payments.Where(p => p.Status == PaymentStatus.Completed).ToList();
+        var refunds = new List<(Payment Payment, PayPalRefund Refund)>();
+        foreach (var payment in paid)
+        {
+            var refund = await _payPal.RefundCaptureAsync(payment.PayPalCaptureId!, payment.Amount, payment.Currency, payment.Id, cancellationToken);
+            if (refund.Status is "FAILED" or "CANCELLED")
+            {
+                throw new PaymentProviderException($"PayPal nie wykonał zwrotu (status: {refund.Status}). Spróbuj odrzucić zgłoszenie ponownie później.");
+            }
+
+            refunds.Add((payment, refund));
+        }
+
+        // Stan zmieniamy dopiero, gdy PayPal przyjął wszystkie zwroty (COMPLETED albo PENDING: zwrot w drodze)
+        foreach (var (payment, refund) in refunds)
+        {
+            payment.MarkAsRefunded(refund.RefundId);
+        }
+
+        return refunds.Count;
+    }
+
     private static void EnsureCanPay(Team team, Tournament tournament)
     {
         if (team.TournamentId != tournament.Id)
