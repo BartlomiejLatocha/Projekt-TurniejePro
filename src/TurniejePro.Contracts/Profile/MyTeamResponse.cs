@@ -1,3 +1,4 @@
+using TurniejePro.Contracts.Payments;
 using TurniejePro.Contracts.Teams;
 using TurniejePro.Contracts.Tournaments;
 
@@ -19,6 +20,7 @@ namespace TurniejePro.Contracts.Profile;
 /// <param name="TournamentFormat">System rozgrywek turnieju.</param>
 /// <param name="TournamentStatus">Etap turnieju.</param>
 /// <param name="TournamentStartsAt">Termin rozpoczęcia turnieju (UTC).</param>
+/// <param name="PaymentStatus">Stan opłaty wpisowej drużyny (KAN-306).</param>
 public sealed record MyTeamResponse(
     Guid Id,
     string Name,
@@ -31,4 +33,5 @@ public sealed record MyTeamResponse(
     string TournamentDiscipline,
     TournamentFormat TournamentFormat,
     TournamentStatus TournamentStatus,
-    DateTimeOffset TournamentStartsAt);
+    DateTimeOffset TournamentStartsAt,
+    TeamPaymentStatus PaymentStatus = TeamPaymentStatus.NotRequired);

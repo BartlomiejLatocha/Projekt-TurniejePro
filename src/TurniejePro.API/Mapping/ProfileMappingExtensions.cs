@@ -1,6 +1,8 @@
 using TurniejePro.Contracts.Profile;
 using TurniejePro.Domain;
 using TurniejePro.Domain.Enums;
+using TurniejePro.Domain.Payments;
+using ContractPaymentStatus = TurniejePro.Contracts.Payments.TeamPaymentStatus;
 using ContractFormat = TurniejePro.Contracts.Tournaments.TournamentFormat;
 using ContractStatus = TurniejePro.Contracts.Tournaments.TournamentStatus;
 using ContractTeamStatus = TurniejePro.Contracts.Teams.TeamRegistrationStatus;
@@ -50,7 +52,8 @@ public static class ProfileMappingExtensions
             tournament.Discipline,
             (ContractFormat)tournament.Format,
             (ContractStatus)tournament.Status,
-            tournament.StartsAt);
+            tournament.StartsAt,
+            (ContractPaymentStatus)TeamPaymentState.For(team, tournament).Status);
     }
 
     /// <summary>

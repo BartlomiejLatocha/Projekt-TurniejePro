@@ -1,3 +1,5 @@
+using TurniejePro.Contracts.Payments;
+
 namespace TurniejePro.Contracts.Teams;
 
 public sealed record TeamResponse(
@@ -9,4 +11,5 @@ public sealed record TeamResponse(
     TeamRegistrationStatus Status,
     DateTimeOffset RegisteredAt,
     IReadOnlyList<PlayerResponse> Players,
-    bool HasLogo = false);
+    bool HasLogo = false,
+    TeamPaymentStatus PaymentStatus = TeamPaymentStatus.NotRequired);

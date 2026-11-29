@@ -87,7 +87,7 @@ public class TeamsController : ControllerBase
         await _unitOfWork.Teams.AddAsync(team, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(GetById), new { id = team.Id }, team.ToResponse());
+        return CreatedAtAction(nameof(GetById), new { id = team.Id }, team.ToResponse(tournament));
     }
 
     /// <summary>
@@ -141,6 +141,17 @@ public class TeamsController : ControllerBase
             });
         }
 
+        // W płatnym turnieju akceptujemy tylko opłacone zgłoszenia (KAN-306)
+        if (tournament.HasEntryFee && !team.IsPaid && team.Status != Domain.Enums.TeamRegistrationStatus.Accepted)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Zgłoszenie nieopłacone",
+                Detail = "Nie można zaakceptować zgłoszenia, dopóki kapitan nie opłaci wpisowego."
+            });
+        }
+
         // Sprawdzenie, czy dla turnieju wygenerowano już terminarz
         var hasSchedule = await _unitOfWork.Matches.HasScheduleAsync(team.TournamentId, cancellationToken);
         if (hasSchedule)
@@ -172,7 +183,7 @@ public class TeamsController : ControllerBase
         team.Accept();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse());
+        return Ok(team.ToResponse(tournament));
     }
 
     /// <summary>
@@ -228,7 +239,7 @@ public class TeamsController : ControllerBase
         team.Reject();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse());
+        return Ok(team.ToResponse(tournament));
     }
 
     /// <summary>
@@ -251,7 +262,10 @@ public class TeamsController : ControllerBase
             });
         }
 
-        return Ok(team.ToResponse());
+        var tournament = await _unitOfWork.Tournaments.GetByIdAsync(team.TournamentId, cancellationToken)
+            ?? throw new Domain.Exceptions.NotFoundException("Turniej powiązany z tą drużyną nie istnieje.");
+
+        return Ok(team.ToResponse(tournament));
     }
 
     /// <summary>
@@ -262,8 +276,14 @@ public class TeamsController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<TeamResponse>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByTournamentId(Guid tournamentId, CancellationToken cancellationToken)
     {
+        var tournament = await _unitOfWork.Tournaments.GetByIdAsync(tournamentId, cancellationToken);
+        if (tournament is null)
+        {
+            return Ok(Array.Empty<TeamResponse>());
+        }
+
         var teams = await _unitOfWork.Teams.GetByTournamentIdAsync(tournamentId, cancellationToken);
-        return Ok(teams.Select(t => t.ToResponse()).ToList());
+        return Ok(teams.Select(t => t.ToResponse(tournament)).ToList());
     }
 
     private static string DescribeRegistrationBlock(Domain.Enums.RegistrationBlockReason reason, int maxTeams) => reason switch
@@ -349,7 +369,7 @@ public class TeamsController : ControllerBase
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse());
+        return Ok(team.ToResponse(tournament));
     }
 
     /// <summary>
@@ -434,7 +454,7 @@ public class TeamsController : ControllerBase
         team.SetLogo(contentType, data);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse());
+        return Ok(team.ToResponse(tournament));
     }
 
     /// <summary>

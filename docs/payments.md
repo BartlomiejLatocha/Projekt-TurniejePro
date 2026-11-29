@@ -174,11 +174,42 @@ Zasady:
 
 - **Kwota** pochodzi z `Tournament.EntryFee` (złote) i jest zapisywana w płatności w groszach. Przeglądarka nie wysyła kwoty.
 - **Kolejność:** najpierw zamówienie w PayPalu, potem zapis płatności (`Created` z `PayPalOrderId`). Gdy PayPal odmówi (`502`), w bazie nic nie zostaje.
-- **Każde wywołanie to nowa próba płatności** z własnym zamówieniem (np. kapitan zamknął okienko PayPal i kliknął jeszcze raz). Nieopłacone próby zostają w stanie `Created` i nic nie blokują. Opłacenie dwóch zamówień naraz (dwie karty przeglądarki) musi obsłużyć KAN-306, np. zwrotem drugiej płatności.
+- **Każde wywołanie to nowa próba płatności** z własnym zamówieniem (np. kapitan zamknął okienko PayPal i kliknął jeszcze raz). Nieopłacone próby zostają w stanie `Created` i nic nie blokują. Gdy drużyna opłaci już jedno zamówienie, `capture` drugiego kończy się `409` bez pobierania pieniędzy (KAN-306).
 - **`200`, a nie `201`:** zamówienie nie jest zasobem, który klient później pobiera; stan płatności pokaże `GET /teams/{id}/payment` (KAN-306).
 - **Błędy:** `401` bez logowania, `403` dla każdego poza kapitanem (także organizatora i admina), `404` nieznana drużyna, `400` turniej bezpłatny, rozpoczęty albo zgłoszenie odrzucone, `409` zgłoszenie już opłacone, `502` PayPal niedostępny.
 - **Testy** zawsze działają w trybie `Fake` (`CustomWebApplicationFactory` wymusza `PayPal:Mode=Fake`), nawet gdy ktoś ma w User Secrets tryb `Sandbox`.
 - Pole `EntryFee` w żądaniach i odpowiedziach turnieju dochodzi w KAN-297; do tego czasu opłatę ustawia się w bazie albo w testach przez `Tournament.UpdateEntryFee`.
+
+### Stan wdrożenia (KAN-306): potwierdzenie płatności i status wpłaty
+
+| Endpoint | Kto | Odpowiedź |
+|---|---|---|
+| `POST /api/v1/teams/{id}/payment/capture`, body `{ "orderId": "…" }` | kapitan (`PayEntryFee`) | `200` + `TeamPaymentResponse` |
+| `GET /api/v1/teams/{id}/payment` | kapitan, organizator turnieju, admin | `200` + `TeamPaymentResponse` |
+| `PATCH /api/v1/teams/{id}/accept` (zmiana) | organizator, admin | w płatnym turnieju nieopłacone zgłoszenie: `409` „Zgłoszenie nieopłacone” |
+
+```json
+{ "status": "Paid", "amount": 50.00, "currency": "PLN", "paidAt": "2026-11-30T18:05:12+00:00", "refundedAt": null }
+```
+
+`TeamResponse` (wszystkie endpointy drużyn) i `MyTeamResponse` mają nowe pole `paymentStatus`: `NotRequired`, `Unpaid`, `Paid` albo `Refunded`. Stan nie jest zapisywany osobno: wylicza go `TeamPaymentState.For` z płatności drużyny i opłaty turnieju (potwierdzona płatność → `Paid`, inaczej zwrot → `Refunded`, inaczej `Unpaid` albo `NotRequired`).
+
+Jak działa `capture` (`TeamPaymentService.CaptureAsync`):
+
+1. Szuka płatności drużyny z tym `orderId`. Brak → `409` („zamówienie nie należy do tej drużyny”).
+2. Płatność już potwierdzona albo zwrócona → zwraca jej stan bez kontaktu z PayPalem (idempotencja). Nieudana próba → `400` („kliknij Zapłać jeszcze raz”).
+3. Te same reguły co przy zamówieniu: turniej bezpłatny, rozpoczęty, zgłoszenie odrzucone → `400`; drużyna opłaciła już **inne** zamówienie → `409`. Pieniądze nie są wtedy pobierane, bo zatwierdzone, ale niepobrane zamówienie PayPal po prostu wygasa.
+4. Pobiera pieniądze w PayPalu i sprawdza odpowiedź: status `COMPLETED`, numer pobrania, kwota i waluta jak w płatności, `custom_id` = ta drużyna. Coś się nie zgadza → płatność `Failed`, `400` z komunikatem.
+5. Wszystko się zgadza → płatność `Completed` z `PayPalCaptureId` (potrzebny do zwrotu w KAN-308) i `CompletedAt`.
+
+Błędy PayPala (np. kapitan nie zatwierdził płatności w okienku: „Płatność nie została zatwierdzona w okienku PayPal.”) to `502`, a płatność zostaje `Created`, więc można spróbować jeszcze raz.
+
+Ograniczenia, świadomie pominięte w projekcie studenckim:
+
+- Dwa równoczesne `capture` dwóch różnych zamówień tej samej drużyny (w tej samej chwili) mogą pobrać pieniądze dwa razy. Organizator zobaczy wtedy dwie wpłaty i może zwrócić jedną przez panel sandboxa.
+- Status `PENDING` (płatność w weryfikacji, w sandboxie praktycznie nie występuje) traktujemy jak nieudany; bez webhooków PayPala nie dowiemy się o późniejszym zaksięgowaniu.
+
+Pliki: `TeamPaymentsController` (endpointy), `TeamPaymentService.CaptureAsync`, `Domain/Payments/TeamPaymentState.cs`, kontrakty `CapturePaymentRequest`, `TeamPaymentResponse`, `TeamPaymentStatus`; testy `PaymentCaptureIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
 
 ## Testowanie bez prawdziwych pieniędzy
 
