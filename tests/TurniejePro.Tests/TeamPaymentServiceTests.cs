@@ -182,6 +182,76 @@ public class TeamPaymentServiceTests
         Assert.Equal(0, payPal.Captures);
     }
 
+    // --- Zwrot (KAN-308) ---
+
+    [Theory]
+    [InlineData("COMPLETED")]
+    [InlineData("PENDING")]
+    public async Task Refund_ReturnsEveryCompletedPayment(string status)
+    {
+        var (_, team) = Create(entryFee: 50m);
+        team.CreatePayment(5000, payPalOrderId: "OLD").MarkAsFailed();
+        var first = team.CreatePayment(5000, payPalOrderId: "A");
+        first.MarkAsCompleted("CAPTURE-A");
+        team.Payments.Add(CompletedPayment(team.Id, "B", "CAPTURE-B"));
+        var payPal = new RecordingPayPal { Refund = id => new PayPalRefund("REFUND-" + id, status) };
+
+        var count = await new TeamPaymentService(new SaveCounter(), payPal).RefundAsync(team);
+
+        Assert.Equal(2, count);
+        Assert.Equal(("CAPTURE-A", 5000, "PLN", first.Id), payPal.Refunds[0]);
+        Assert.All(team.Payments.Where(p => p.PayPalOrderId != "OLD"), p => Assert.Equal(PaymentStatus.Refunded, p.Status));
+        Assert.Equal("REFUND-CAPTURE-A", first.PayPalRefundId);
+    }
+
+    [Fact]
+    public async Task Refund_NothingPaid_DoesNotCallPayPal()
+    {
+        var (_, team) = Create(entryFee: 50m);
+        team.CreatePayment(5000, payPalOrderId: "A");
+        var payPal = new RecordingPayPal();
+
+        Assert.Equal(0, await new TeamPaymentService(new SaveCounter(), payPal).RefundAsync(team));
+        Assert.Empty(payPal.Refunds);
+    }
+
+    [Theory]
+    [InlineData("FAILED")]
+    [InlineData("CANCELLED")]
+    public async Task Refund_RejectedByPayPal_ChangesNothing(string status)
+    {
+        var (_, team) = Create(entryFee: 50m);
+        var payment = team.CreatePayment(5000, payPalOrderId: "A");
+        payment.MarkAsCompleted("CAPTURE-A");
+        var payPal = new RecordingPayPal { Refund = _ => new PayPalRefund("R", status) };
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => new TeamPaymentService(new SaveCounter(), payPal).RefundAsync(team));
+
+        Assert.Contains(status, exception.Message, StringComparison.Ordinal);
+        Assert.Equal(PaymentStatus.Completed, payment.Status);
+    }
+
+    [Fact]
+    public async Task Refund_SecondFails_FirstIsNotMarked()
+    {
+        var (_, team) = Create(entryFee: 50m);
+        var first = team.CreatePayment(5000, payPalOrderId: "A");
+        first.MarkAsCompleted("CAPTURE-A");
+        team.Payments.Add(CompletedPayment(team.Id, "B", "CAPTURE-B"));
+        var payPal = new RecordingPayPal { Refund = id => id == "CAPTURE-B" ? throw new PaymentProviderException("x") : new PayPalRefund("R", "COMPLETED") };
+
+        await Assert.ThrowsAsync<PaymentProviderException>(() => new TeamPaymentService(new SaveCounter(), payPal).RefundAsync(team));
+
+        Assert.Equal(PaymentStatus.Completed, first.Status);
+    }
+
+    private static Payment CompletedPayment(Guid teamId, string orderId, string captureId)
+    {
+        var payment = new Payment(teamId, 5000, payPalOrderId: orderId);
+        payment.MarkAsCompleted(captureId);
+        return payment;
+    }
+
     // --- Stan opłaty ---
 
     [Fact]
@@ -239,8 +309,15 @@ public class TeamPaymentServiceTests
             return Task.FromResult(Capture!(orderId));
         }
 
-        public Task<PayPalRefund> RefundCaptureAsync(string captureId, int amount, string currency, Guid paymentId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+        public Func<string, PayPalRefund>? Refund { get; init; }
+
+        public List<(string CaptureId, int Amount, string Currency, Guid PaymentId)> Refunds { get; } = [];
+
+        public Task<PayPalRefund> RefundCaptureAsync(string captureId, int amount, string currency, Guid paymentId, CancellationToken cancellationToken = default)
+        {
+            Refunds.Add((captureId, amount, currency, paymentId));
+            return Task.FromResult(Refund!(captureId));
+        }
     }
 
     private sealed class SaveCounter : IUnitOfWork

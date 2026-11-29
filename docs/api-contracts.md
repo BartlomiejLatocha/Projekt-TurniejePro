@@ -224,7 +224,7 @@ Zasady do zapamiętania:
 | Konta | `/api/v1/auth` | `LoginRequest` | `AuthResponse` | Adam Bednarski | gotowe |
 | Eksport (plik) | `/api/v1/tournaments/{id}/export/{csv|pdf}` | brak | plik `text/csv` albo `application/pdf` | Paweł Szczypior, Radosław Kawa | gotowe (KAN-310, KAN-313, KAN-311) |
 | Moje turnieje i drużyny | `/api/v1/me/tournaments`, `/api/v1/me/teams` | brak | `MyTournamentResponse`, `MyTeamResponse` | Radosław Kawa | gotowe (KAN-304) |
-| Płatności | `/api/v1/payments/config`, `/api/v1/teams/{id}/payment`, `…/payment/order`, `…/payment/capture` | `CapturePaymentRequest` | `PaymentConfigResponse`, `PaymentOrderResponse`, `TeamPaymentResponse` | Radosław Kawa | w trakcie (KAN-288, KAN-299, KAN-306; dalej KAN-308) |
+| Płatności | `/api/v1/payments/config`, `/api/v1/teams/{id}/payment`, `…/payment/order`, `…/payment/capture` | `CapturePaymentRequest` | `PaymentConfigResponse`, `PaymentOrderResponse`, `TeamPaymentResponse` | Radosław Kawa | gotowe (KAN-288, KAN-299, KAN-306, KAN-308); podsumowanie wpłat do zrobienia |
 
 Listy „moich” zasobów (`/api/v1/me/...`) zwracają zwykłą tablicę, bez `PagedResponse`: jeden użytkownik ma kilka, najwyżej kilkadziesiąt turniejów i drużyn, a UI pokazuje je w całości. Kolejność ustala API: najpierw turnieje w trakcie, potem zapisy, szkice i zakończone, w obrębie etapu według terminu rozpoczęcia. Przestrzeń nazw to `Profile`, a nie `Me`, bo `Me` jest słowem kluczowym Visual Basic (reguła CA1716).
 
