@@ -80,14 +80,16 @@ public sealed partial class PayPalClient : IPayPalClient
         var path = $"v2/checkout/orders/{Uri.EscapeDataString(orderId)}";
         try
         {
-            var json = await SendAsync(HttpMethod.Post, $"{path}/capture", new { }, paymentId, "potwierdzenie płatności", cancellationToken);
-            return ReadCapture(json);
+            const string operation = "potwierdzenie płatności";
+            var json = await SendAsync(HttpMethod.Post, $"{path}/capture", new { }, paymentId, operation, cancellationToken);
+            return ReadCapture(json, operation);
         }
         catch (PaymentProviderException exception) when (exception.ProviderIssue == OrderAlreadyCaptured)
         {
             // Zamówienie już opłacone (np. ponowione kliknięcie): odczytujemy jego stan zamiast zgłaszać błąd
-            var json = await SendAsync(HttpMethod.Get, path, body: null, requestId: null, "odczyt zamówienia", cancellationToken);
-            return ReadCapture(json);
+            const string operation = "odczyt zamówienia";
+            var json = await SendAsync(HttpMethod.Get, path, body: null, requestId: null, operation, cancellationToken);
+            return ReadCapture(json, operation);
         }
     }
 
@@ -114,7 +116,7 @@ public sealed partial class PayPalClient : IPayPalClient
         return new PayPalRefund(Text(json, "id"), Text(json, "status"));
     }
 
-    private async Task<JsonNode> SendAsync(HttpMethod method, string path, object? body, Guid? requestId, string operation, CancellationToken cancellationToken)
+    private async Task<JsonObject> SendAsync(HttpMethod method, string path, object? body, Guid? requestId, string operation, CancellationToken cancellationToken)
     {
         try
         {
@@ -148,7 +150,7 @@ public sealed partial class PayPalClient : IPayPalClient
                 throw new PaymentProviderException(UserMessage(operation, response.StatusCode, issue)) { ProviderIssue = issue };
             }
 
-            return JsonNode.Parse(text) ?? throw new PaymentProviderException($"PayPal zwrócił pustą odpowiedź ({operation}).");
+            return ParseObject(text) ?? throw new PaymentProviderException($"PayPal zwrócił pustą odpowiedź ({operation}).");
         }
         catch (HttpRequestException exception)
         {
@@ -184,41 +186,106 @@ public sealed partial class PayPalClient : IPayPalClient
             throw new PaymentProviderException("PayPal odrzucił dane aplikacji. Sprawdź PayPal:ClientId i PayPal:Secret w User Secrets.");
         }
 
-        var json = JsonNode.Parse(text) ?? throw new PaymentProviderException("PayPal zwrócił pusty token.");
-        return (Text(json, "access_token"), json["expires_in"]?.GetValue<int>() ?? 0);
+        var json = ParseObject(text) ?? throw new PaymentProviderException("PayPal zwrócił pusty token.");
+
+        // Czas ważności, którego nie da się odczytać, to 0: token działa, ale nie jest trzymany w pamięci
+        return (Text(json, "access_token"), json["expires_in"] is JsonValue expiresIn && expiresIn.TryGetValue<int>(out var seconds) ? seconds : 0);
     }
 
-    private static PayPalCapture ReadCapture(JsonNode order)
+    /// <summary>
+    /// Odpowiedź PayPala ma być obiektem JSON. Pusta (<c>null</c>) daje <c>null</c>, a tablica, napis albo liczba
+    /// to <see cref="JsonException"/>, czyli to samo, co JSON, którego nie da się odczytać.
+    /// </summary>
+    private static JsonObject? ParseObject(string text) => JsonNode.Parse(text) switch
     {
-        var unit = order["purchase_units"]?[0];
-        var capture = unit?["payments"]?["captures"]?[0];
-        var amount = capture?["amount"];
-        var customId = capture?["custom_id"]?.GetValue<string>() ?? unit?["custom_id"]?.GetValue<string>();
+        null => null,
+        JsonObject json => json,
+        var other => throw new JsonException($"Odpowiedź PayPala nie jest obiektem JSON (jest: {other.GetValueKind()}).")
+    };
+
+    /// <summary>
+    /// Odczytuje pobranie z odpowiedzi PayPala. Brakujące albo puste elementy (np. zamówienie jeszcze bez pobrania)
+    /// to <c>null</c>, a element o złym kształcie (obiekt zamiast tablicy, liczba zamiast tekstu, kwota, której nie
+    /// da się odczytać) to <see cref="PaymentProviderException"/>, żeby nie skończyło się to błędem 500.
+    /// </summary>
+    private static PayPalCapture ReadCapture(JsonObject order, string operation)
+    {
+        var unit = FirstObject(order, "purchase_units", operation);
+        var capture = FirstObject(ChildObject(unit, "payments", operation), "captures", operation);
+        var amount = ChildObject(capture, "amount", operation);
+        var customId = OptionalText(capture, "custom_id", operation) ?? OptionalText(unit, "custom_id", operation);
 
         return new PayPalCapture(
             OrderId: Text(order, "id"),
-            Status: capture?["status"]?.GetValue<string>() ?? Text(order, "status"),
-            CaptureId: capture?["id"]?.GetValue<string>(),
-            Amount: amount is null ? 0 : PayPalMoney.Parse(amount["value"]?.GetValue<string>()),
-            Currency: amount?["currency_code"]?.GetValue<string>() ?? string.Empty,
+            Status: OptionalText(capture, "status", operation) ?? Text(order, "status"),
+            CaptureId: OptionalText(capture, "id", operation),
+            Amount: amount is null ? 0 : ParseAmount(OptionalText(amount, "value", operation), operation),
+            Currency: OptionalText(amount, "currency_code", operation) ?? string.Empty,
             TeamId: Guid.TryParse(customId, out var teamId) ? teamId : null);
     }
 
-    private static string Text(JsonNode node, string property) =>
-        node[property]?.GetValue<string>() ?? throw new PaymentProviderException($"W odpowiedzi PayPala brakuje pola „{property}”.");
+    private static int ParseAmount(string? value, string operation)
+    {
+        try
+        {
+            return PayPalMoney.Parse(value);
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException)
+        {
+            throw MalformedResponse(operation, exception);
+        }
+    }
 
+    private static JsonObject? ChildObject(JsonObject? parent, string property, string operation) => parent?[property] switch
+    {
+        null => null,
+        JsonObject child => child,
+        _ => throw MalformedResponse(operation)
+    };
+
+    private static JsonObject? FirstObject(JsonObject? parent, string property, string operation) => parent?[property] switch
+    {
+        null => null,
+        JsonArray { Count: 0 } => null,
+        JsonArray array when array[0] is JsonObject first => first,
+        _ => throw MalformedResponse(operation)
+    };
+
+    private static string? OptionalText(JsonObject? node, string property, string operation) => node?[property] switch
+    {
+        null => null,
+        JsonValue value when value.TryGetValue<string>(out var text) => text,
+        _ => throw MalformedResponse(operation)
+    };
+
+    private static PaymentProviderException MalformedResponse(string operation, Exception? inner = null) =>
+        new($"Nie udało się odczytać odpowiedzi PayPala ({operation}).", inner);
+
+    private static string Text(JsonObject node, string property) =>
+        node[property] is JsonValue value && value.TryGetValue<string>(out var text)
+            ? text
+            : throw new PaymentProviderException($"W odpowiedzi PayPala brakuje pola „{property}”.");
+
+    /// <summary>Kod błędu z odpowiedzi odmownej PayPala; odpowiedź o nieoczekiwanym kształcie to po prostu brak kodu.</summary>
     private static string? ReadIssue(string body)
     {
         try
         {
-            var json = JsonNode.Parse(body);
-            return json?["details"]?[0]?["issue"]?.GetValue<string>() ?? json?["name"]?.GetValue<string>();
+            if (JsonNode.Parse(body) is not JsonObject json)
+            {
+                return null;
+            }
+
+            var detail = (json["details"] as JsonArray)?.FirstOrDefault() as JsonObject;
+            return TextOrNull(detail?["issue"]) ?? TextOrNull(json["name"]);
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    private static string? TextOrNull(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "PayPal odrzucił operację „{Operation}”: HTTP {Status}, {Issue}. Odpowiedź: {Body}")]
     private static partial void LogPayPalError(ILogger logger, string operation, int status, string issue, string body);
