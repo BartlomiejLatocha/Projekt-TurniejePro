@@ -8,8 +8,11 @@ window.tpPayPal = {
 
         return new Promise(function (resolve, reject) {
             var script = document.createElement('script');
+            // Projekt obsługuje tylko płatność kontem PayPal: bez BLIK, Przelewy24 i karty (serwer tworzy zamówienie
+            // dla źródła „paypal”, więc inne metody i tak by się nie powiodły)
             script.src = 'https://www.paypal.com/sdk/js?client-id=' + encodeURIComponent(clientId)
-                + '&currency=' + encodeURIComponent(currency);
+                + '&currency=' + encodeURIComponent(currency)
+                + '&intent=capture&disable-funding=blik,p24,card';
             script.onload = resolve;
             script.onerror = function () { reject(new Error('Nie udało się wczytać PayPal SDK.')); };
             document.head.appendChild(script);

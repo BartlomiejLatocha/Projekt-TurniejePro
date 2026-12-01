@@ -173,6 +173,7 @@ public class TeamPaymentServiceTests
         var payment = team.CreatePayment(5000, payPalOrderId: "ORDER-1");
         payment.MarkAsCompleted("CAPTURE-1");
         payment.MarkAsRefunded("REFUND-1");
+        team.Reject();
         var payPal = new RecordingPayPal();
 
         var state = await new TeamPaymentService(new SaveCounter(), payPal).CaptureAsync(team, tournament, "ORDER-1");
@@ -272,7 +273,12 @@ public class TeamPaymentServiceTests
         Assert.Equal((TeamPaymentStatus.Paid, 3000, completed.CompletedAt), (state.Status, state.Amount, state.PaidAt));
 
         completed.MarkAsRefunded();
+        team.Reject();
         Assert.Equal(TeamPaymentStatus.Refunded, TeamPaymentState.For(team, paid).Status);
+
+        // Przywrócone zgłoszenie (z powrotem „Oczekuje”) znów jest do opłacenia
+        team.ResetToPending();
+        Assert.Equal(new TeamPaymentState(TeamPaymentStatus.Unpaid, 3000, "PLN", null, null), TeamPaymentState.For(team, paid));
     }
 
     private static (Tournament Tournament, Team Team) Create(decimal entryFee)

@@ -103,6 +103,44 @@ public class PaymentRefundIntegrationTests(CustomWebApplicationFactory factory) 
         Assert.Contains("odrzucone", problem.Detail, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AcceptAfterRefund_RestoresApplication_CaptainPaysAgain_ThenAccepted()
+    {
+        var (_, teamId) = await SetupAsync(entryFee: 50m);
+        await CaptureAsync(teamId, await CreateOrderAsync(teamId));
+        await RejectAsync(teamId);
+
+        AuthenticateAs(OrganizerId);
+        var restoredResponse = await Client.PatchAsync($"/api/v1/teams/{teamId}/accept", null);
+
+        Assert.Equal(HttpStatusCode.OK, restoredResponse.StatusCode);
+        var restored = await restoredResponse.Content.ReadFromJsonAsync<TeamResponse>();
+        Assert.Equal((TeamRegistrationStatus.Pending, TeamPaymentStatus.Unpaid), (restored!.Status, restored.PaymentStatus));
+
+        // Kapitan płaci drugi raz (nowa płatność), organizator akceptuje
+        var paid = await (await CaptureAsync(teamId, await CreateOrderAsync(teamId))).Content.ReadFromJsonAsync<TeamPaymentResponse>();
+        Assert.Equal(TeamPaymentStatus.Paid, paid!.Status);
+
+        AuthenticateAs(OrganizerId);
+        var accepted = await (await Client.PatchAsync($"/api/v1/teams/{teamId}/accept", null)).Content.ReadFromJsonAsync<TeamResponse>();
+        Assert.Equal((TeamRegistrationStatus.Accepted, TeamPaymentStatus.Paid), (accepted!.Status, accepted.PaymentStatus));
+
+        var statuses = await QueryAsync(db => db.Payments.Where(p => p.TeamId == teamId).Select(p => p.Status).ToListAsync());
+        Assert.Equal([PaymentStatus.Completed, PaymentStatus.Refunded], statuses.Order());
+    }
+
+    [Fact]
+    public async Task AcceptRejectedUnpaidTeam_RestoresToPending()
+    {
+        var (_, teamId) = await SetupAsync(entryFee: 50m);
+        await RejectAsync(teamId);
+
+        AuthenticateAs(OrganizerId);
+        var team = await (await Client.PatchAsync($"/api/v1/teams/{teamId}/accept", null)).Content.ReadFromJsonAsync<TeamResponse>();
+
+        Assert.Equal((TeamRegistrationStatus.Pending, TeamPaymentStatus.Unpaid), (team!.Status, team.PaymentStatus));
+    }
+
     private async Task<HttpResponseMessage> RejectAsync(Guid teamId)
     {
         AuthenticateAs(OrganizerId);

@@ -37,10 +37,10 @@ else
                     <th>Drużyna</th>
                     <th>Turniej</th>
                     <th>Zgłoszenie</th>
-                    <th>Etap turnieju</th>
-                    <th>Termin</th>
-                    <th class="text-center">Zawodnicy</th>
-                    <th>Wpisowe</th>
+                    <th class="d-none d-xl-table-cell">Etap turnieju</th>
+                    <th class="d-none d-lg-table-cell">Termin</th>
+                    <th class="text-center d-none d-lg-table-cell">Zawodnicy</th>
+                    <th style="min-width: 12rem">Wpisowe</th>
                     <th>Akcje</th>
                 </tr>
             </thead>
@@ -51,9 +51,9 @@ else
                         <td><span class="d-inline-flex align-items-center"><TeamLogo TeamId="@team.Id" HasLogo="@team.HasLogo" Name="@team.Name" Size="24" />@team.Name</span></td>
                         <td><a href="/tournaments/@team.TournamentId">@team.TournamentName</a></td>
                         <td>@RegistrationLabel(team.Status)</td>
-                        <td>@StatusLabel(team.TournamentStatus)</td>
-                        <td>@team.TournamentStartsAt.ToLocalTime().ToString("g")</td>
-                        <td class="text-center">@team.PlayersCount</td>
+                        <td class="d-none d-xl-table-cell">@StatusLabel(team.TournamentStatus)</td>
+                        <td class="d-none d-lg-table-cell">@team.TournamentStartsAt.ToLocalTime().ToString("g")</td>
+                        <td class="text-center d-none d-lg-table-cell">@team.PlayersCount</td>
                         <td>
                             <EntryFeePayment TeamId="@team.Id" Fee="@team.TournamentEntryFee" />
                         </td>

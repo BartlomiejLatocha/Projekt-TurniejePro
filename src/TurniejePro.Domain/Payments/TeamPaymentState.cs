@@ -30,7 +30,8 @@ public sealed record TeamPaymentState(
     DateTimeOffset? RefundedAt)
 {
     /// <summary>
-    /// Potwierdzona płatność ma pierwszeństwo, potem zwrot; bez nich o stanie decyduje opłata turnieju.
+    /// Potwierdzona płatność ma pierwszeństwo, potem zwrot (tylko dopóki zgłoszenie jest odrzucone: przywrócone
+    /// zgłoszenie znów jest do opłacenia); bez nich o stanie decyduje opłata turnieju.
     /// Wymaga wczytanych <see cref="Team.Payments"/>.
     /// </summary>
     public static TeamPaymentState For(Team team, Tournament tournament)
@@ -47,10 +48,12 @@ public sealed record TeamPaymentState(
             return new TeamPaymentState(TeamPaymentStatus.Paid, paid.Amount, paid.Currency, paid.CompletedAt, null);
         }
 
-        var refunded = team.Payments
-            .Where(p => p.Status == PaymentStatus.Refunded)
-            .OrderByDescending(p => p.RefundedAt)
-            .FirstOrDefault();
+        var refunded = team.Status == TeamRegistrationStatus.Rejected
+            ? team.Payments
+                .Where(p => p.Status == PaymentStatus.Refunded)
+                .OrderByDescending(p => p.RefundedAt)
+                .FirstOrDefault()
+            : null;
         if (refunded is not null)
         {
             return new TeamPaymentState(TeamPaymentStatus.Refunded, refunded.Amount, refunded.Currency, refunded.CompletedAt, refunded.RefundedAt);

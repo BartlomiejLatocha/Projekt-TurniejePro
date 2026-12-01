@@ -31,7 +31,7 @@ else
     {
         <div class="alert alert-info d-flex flex-wrap gap-3 align-items-center" role="region" aria-label="Opłata wpisowa">
             <span>Wpisowe za zgłoszenie: <strong>@paymentFee.ToString("0.00") PLN</strong></span>
-            <EntryFeePayment @key="payTeamId" TeamId="@payTeamId" Fee="@paymentFee" />
+            <EntryFeePayment @key="payTeamId" TeamId="@payTeamId" Fee="@paymentFee" ShowAmount="false" />
         </div>
     }
 
@@ -55,10 +55,17 @@ else
                 <option value="">-- wybierz turniej --</option>
                 @foreach (var tournament in tournaments)
                 {
-                    <option value="@tournament.Id">@tournament.Name (@tournament.Discipline)</option>
+                    <option value="@tournament.Id">@tournament.Name (@DisciplineCatalog.NameOf(tournament.Discipline))</option>
                 }
             </InputSelect>
             <ValidationMessage For="() => model.TournamentId" class="text-danger" />
+            @if (SelectedTournament is { EntryFee: > 0m } paidTournament)
+            {
+                <div class="form-text">
+                    Turniej płatny: wpisowe <strong>@paidTournament.EntryFee.ToString("0.00") @paidTournament.EntryFeeCurrency</strong>.
+                    Zapłacisz przez PayPal zaraz po zgłoszeniu (później też w „Moich drużynach”). Organizator akceptuje tylko opłacone zgłoszenia.
+                </div>
+            }
         </div>
 
         <div class="mb-3">

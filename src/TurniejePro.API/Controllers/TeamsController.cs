@@ -94,7 +94,8 @@ public class TeamsController : ControllerBase
     }
 
     /// <summary>
-    /// Akceptuje zgłoszenie drużyny (Wymaga polityki AcceptApplications).
+    /// Akceptuje zgłoszenie drużyny (organizator turnieju albo admin). W płatnym turnieju tylko opłacone (inaczej 409);
+    /// odrzucone i nieopłacone (np. po zwrocie wpisowego) wraca do oczekujących, żeby kapitan mógł zapłacić ponownie.
     /// </summary>
     [HttpPatch("{id:guid}/accept")]
     [Authorize]
@@ -147,6 +148,15 @@ public class TeamsController : ControllerBase
         // W płatnym turnieju akceptujemy tylko opłacone zgłoszenia (KAN-306)
         if (tournament.HasEntryFee && !team.IsPaid && team.Status != Domain.Enums.TeamRegistrationStatus.Accepted)
         {
+            // Odrzucone zgłoszenie (np. przez pomyłkę), którego wpisowe zwrócono: przywracamy je do oczekujących,
+            // żeby kapitan mógł zapłacić ponownie, a organizator potem je zaakceptować
+            if (team.Status == Domain.Enums.TeamRegistrationStatus.Rejected)
+            {
+                team.ResetToPending();
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                return Ok(team.ToResponse(tournament));
+            }
+
             return Conflict(new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
