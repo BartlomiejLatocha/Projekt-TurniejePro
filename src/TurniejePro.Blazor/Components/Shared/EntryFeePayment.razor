@@ -26,18 +26,17 @@ else if (state is null)
 {
     <span class="text-danger small">@(errorMessage ?? "Brak danych o płatności.")</span>
 }
-else if (state.Status == TeamPaymentStatus.Paid)
+else if (state.Status is TeamPaymentStatus.Paid or TeamPaymentStatus.Refunded)
 {
-    <span class="badge text-bg-success">Opłacone</span>
-}
-else if (state.Status == TeamPaymentStatus.Refunded)
-{
-    <span class="badge text-bg-secondary">Zwrócono</span>
+    <PaymentBadge Status="@state.Status" />
 }
 else
 {
     <div class="d-flex flex-column gap-1">
-        <span class="small">@Fee.ToString("0.00") PLN</span>
+        @if (ShowAmount)
+        {
+            <span class="small">@Fee.ToString("0.00") PLN</span>
+        }
 
         @if (config?.Mode == "Fake")
         {
@@ -65,6 +64,10 @@ else
 
     [Parameter]
     public decimal Fee { get; set; }
+
+    /// <summary>Czy pokazać kwotę nad przyciskiem (false, gdy strona pokazuje ją sama obok).</summary>
+    [Parameter]
+    public bool ShowAmount { get; set; } = true;
 
     private TeamPaymentResponse? state;
     private PaymentConfigResponse? config;

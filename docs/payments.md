@@ -186,13 +186,13 @@ Zasady:
 |---|---|---|
 | `POST /api/v1/teams/{id}/payment/capture`, body `{ "orderId": "…" }` | kapitan (`PayEntryFee`) | `200` + `TeamPaymentResponse` |
 | `GET /api/v1/teams/{id}/payment` | kapitan, organizator turnieju, admin | `200` + `TeamPaymentResponse` |
-| `PATCH /api/v1/teams/{id}/accept` (zmiana) | organizator, admin | w płatnym turnieju nieopłacone zgłoszenie: `409` „Zgłoszenie nieopłacone” |
+| `PATCH /api/v1/teams/{id}/accept` (zmiana) | organizator, admin | w płatnym turnieju nieopłacone zgłoszenie: `409` „Zgłoszenie nieopłacone”; odrzucone i nieopłacone: przywrócenie do `Pending` (`200`) |
 
 ```json
 { "status": "Paid", "amount": 50.00, "currency": "PLN", "paidAt": "2026-11-30T18:05:12+00:00", "refundedAt": null }
 ```
 
-`TeamResponse` (wszystkie endpointy drużyn) i `MyTeamResponse` mają nowe pole `paymentStatus`: `NotRequired`, `Unpaid`, `Paid` albo `Refunded`. Stan nie jest zapisywany osobno: wylicza go `TeamPaymentState.For` z płatności drużyny i opłaty turnieju (potwierdzona płatność → `Paid`, inaczej zwrot → `Refunded`, inaczej `Unpaid` albo `NotRequired`).
+`TeamResponse` (wszystkie endpointy drużyn) i `MyTeamResponse` mają nowe pole `paymentStatus`: `NotRequired`, `Unpaid`, `Paid` albo `Refunded`. Stan nie jest zapisywany osobno: wylicza go `TeamPaymentState.For` z płatności drużyny i opłaty turnieju (potwierdzona płatność → `Paid`, inaczej zwrot przy odrzuconym zgłoszeniu → `Refunded`, inaczej `Unpaid` albo `NotRequired`; przywrócone zgłoszenie po zwrocie jest znów `Unpaid`).
 
 Jak działa `capture` (`TeamPaymentService.CaptureAsync`):
 
@@ -227,12 +227,17 @@ Pliki: `TeamPaymentsController` (endpointy), `TeamPaymentService.CaptureAsync`, 
 | Ponowne odrzucenie | `200`, drugi zwrot się nie wykonuje |
 | PayPal odmówi albo nie odpowiada | `502`, zgłoszenie i płatność bez zmian, można spróbować ponownie |
 | Kapitan po zwrocie próbuje zapłacić | `400`, zgłoszenie odrzucone |
+| Organizator klika „Akceptuj” przy odrzuconym, nieopłaconym zgłoszeniu (np. odrzucił przez pomyłkę) | `200`, zgłoszenie wraca do `Pending` z `paymentStatus: Unpaid`; kapitan płaci ponownie (nowa płatność), potem organizator akceptuje |
 
 Jeśli PayPal wykona zwrot, a zapis w bazie się nie uda, ponowne odrzucenie wyśle ten sam `PayPal-Request-Id`, więc PayPal odpowie tym samym zwrotem zamiast zwracać pieniądze drugi raz.
 
-Uwaga dla UI: przycisk „Odrzuć” w panelu organizatora działa od razu. Przy opłaconym zgłoszeniu warto dodać potwierdzenie („Wpisowe 50,00 zł wróci do kapitana. Odrzucić?”).
+W panelu organizatora („Zgłoszenia drużyn”) płatny turniej ma kolumnę „Wpisowe” (Opłacone / Nieopłacone / Zwrócono), a odrzucenie opłaconego zgłoszenia wymaga potwierdzenia („…pieniądze wrócą do kapitana przez PayPal. Odrzucić zgłoszenie?”).
 
 Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `PaymentRefundIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
+
+### Przycisk PayPal w Blazorze (KAN-307)
+
+`wwwroot/js/paypal.js` wczytuje PayPal JS SDK z `disable-funding=blik,p24,card`: projekt obsługuje tylko płatność kontem PayPal. Serwer tworzy zamówienie dla źródła `paypal` (`payment_source.paypal`), więc BLIK, Przelewy24 czy karta i tak by się nie powiodły. Komponent `EntryFeePayment` w trybie `Fake` pokazuje zamiast niego przycisk „Zapłać (tryb testowy)”.
 
 ## Testowanie bez prawdziwych pieniędzy
 

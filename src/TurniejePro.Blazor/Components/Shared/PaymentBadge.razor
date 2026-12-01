@@ -1,0 +1,23 @@
+@using TurniejePro.Contracts.Payments
+
+@* Stan opłaty wpisowej drużyny jako etykieta (panel organizatora, „Moje drużyny”). *@
+@switch (Status)
+{
+    case TeamPaymentStatus.Paid:
+        <span class="badge text-bg-success">Opłacone</span>
+        break;
+    case TeamPaymentStatus.Refunded:
+        <span class="badge text-bg-secondary">Zwrócono</span>
+        break;
+    case TeamPaymentStatus.Unpaid:
+        <span class="badge text-bg-warning">Nieopłacone</span>
+        break;
+    default:
+        <span class="text-muted">—</span>
+        break;
+}
+
+@code {
+    [Parameter]
+    public TeamPaymentStatus Status { get; set; }
+}
