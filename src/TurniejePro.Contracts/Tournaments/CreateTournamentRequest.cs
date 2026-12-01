@@ -18,4 +18,6 @@ public sealed record CreateTournamentRequest(
     [EnumDataType(typeof(TournamentFormat))] TournamentFormat Format,
     [FutureDate] DateTimeOffset StartsAt,
     [Range(2, 128)] int MaxTeams,
-    ScoringRulesRequest? ScoringRules = null);
+    ScoringRulesRequest? ScoringRules = null,
+    [Range(1, 50)] int MinPlayersPerTeam = 1,
+    [Range(1, 50)] int MaxPlayersPerTeam = 30);

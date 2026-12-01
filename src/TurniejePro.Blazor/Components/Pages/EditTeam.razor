@@ -7,6 +7,7 @@
 @implements IDisposable
 @inject AuthSession Session
 @inject TeamApiClient TeamApi
+@inject TournamentApiClient TournamentApi
 @inject NavigationManager Navigation
 
 <PageTitle>Edycja drużyny</PageTitle>
@@ -81,9 +82,9 @@ else
 }
 
 @code {
-    // Te same granice co w domenie (Team.MinPlayers / Team.MaxPlayers); serwer i tak waliduje ponownie.
-    private const int MinPlayersCount = 1;
-    private const int MaxPlayersCount = 30;
+    // Zakres ustala organizator przy tworzeniu turnieju (wczytywany z turnieju); serwer i tak waliduje ponownie.
+    private int MinPlayersCount = 1;
+    private int MaxPlayersCount = 30;
 
     [Parameter]
     public Guid TeamId { get; set; }
@@ -95,13 +96,18 @@ else
     private bool canEdit;
     private bool isSubmitting;
 
-    private bool rosterIsValid => model.Players.Count is >= MinPlayersCount and <= MaxPlayersCount;
+    private bool rosterIsValid => model.Players.Count >= MinPlayersCount && model.Players.Count <= MaxPlayersCount;
 
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnSessionChanged;
 
         team = await TeamApi.GetTeamAsync(TeamId);
+        if (team is not null && await TournamentApi.GetTournamentAsync(team.TournamentId) is { } tournament)
+        {
+            MinPlayersCount = tournament.MinPlayersPerTeam;
+            MaxPlayersCount = tournament.MaxPlayersPerTeam;
+        }
         if (team is not null)
         {
             model = new TeamEditForm

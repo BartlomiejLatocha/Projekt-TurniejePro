@@ -17,4 +17,6 @@ public sealed record TournamentResponse(
     TournamentFormat Format,
     DateTimeOffset StartsAt,
     int MaxTeams,
-    Guid? OrganizerId);
+    Guid? OrganizerId,
+    int MinPlayersPerTeam = 1,
+    int MaxPlayersPerTeam = 30);

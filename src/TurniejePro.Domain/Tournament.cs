@@ -31,6 +31,21 @@ public class Tournament
     /// <summary>Czy udział w turnieju wymaga wniesienia opłaty wpisowej.</summary>
     public bool HasEntryFee => EntryFee > 0m;
 
+    /// <summary>Domyślna najmniejsza liczba zawodników w drużynie.</summary>
+    public const int DefaultMinPlayersPerTeam = 1;
+
+    /// <summary>Domyślna największa liczba zawodników w drużynie.</summary>
+    public const int DefaultMaxPlayersPerTeam = 30;
+
+    /// <summary>Najwyższy limit zawodników, jaki organizator może ustawić.</summary>
+    public const int PlayersLimit = 50;
+
+    /// <summary>Najmniejsza dozwolona liczba zawodników w drużynie (ustala organizator).</summary>
+    public int MinPlayersPerTeam { get; private set; } = DefaultMinPlayersPerTeam;
+
+    /// <summary>Największa dozwolona liczba zawodników w drużynie (ustala organizator).</summary>
+    public int MaxPlayersPerTeam { get; private set; } = DefaultMaxPlayersPerTeam;
+
     public ICollection<Team> Teams { get; set; } = new List<Team>();
     public ICollection<Match> Matches { get; set; } = new List<Match>();
     public ICollection<CollectibleToken> Tokens { get; set; } = new List<CollectibleToken>();
@@ -60,7 +75,9 @@ public class Tournament
         Guid? organizerId = null,
         ScoringRules? scoringRules = null,
         decimal entryFee = 0m,
-        string entryFeeCurrency = DefaultCurrency)
+        string entryFeeCurrency = DefaultCurrency,
+        int minPlayersPerTeam = DefaultMinPlayersPerTeam,
+        int maxPlayersPerTeam = DefaultMaxPlayersPerTeam)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -73,6 +90,7 @@ public class Tournament
         }
 
         var (validatedFee, normalizedCurrency) = ValidateEntryFee(entryFee, entryFeeCurrency);
+        ValidatePlayerLimits(minPlayersPerTeam, maxPlayersPerTeam);
 
         Id = Guid.NewGuid();
         Name = name;
@@ -85,6 +103,8 @@ public class Tournament
         ScoringRules = scoringRules ?? ScoringRules.DefaultFor(format);
         EntryFee = validatedFee;
         EntryFeeCurrency = normalizedCurrency;
+        MinPlayersPerTeam = minPlayersPerTeam;
+        MaxPlayersPerTeam = maxPlayersPerTeam;
     }
 
     /// <summary>Szkic → Zapisy: drużyny mogą się zgłaszać.</summary>
@@ -215,7 +235,9 @@ public class Tournament
         ScoringRules? scoringRules = null,
         bool asAdmin = false,
         decimal? entryFee = null,
-        string? entryFeeCurrency = null)
+        string? entryFeeCurrency = null,
+        int? minPlayersPerTeam = null,
+        int? maxPlayersPerTeam = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -274,7 +296,22 @@ public class Tournament
             changed.Add(FieldEntryFee);
         }
 
+        var newMinPlayers = minPlayersPerTeam ?? MinPlayersPerTeam;
+        var newMaxPlayers = maxPlayersPerTeam ?? MaxPlayersPerTeam;
+        ValidatePlayerLimits(newMinPlayers, newMaxPlayers);
+        if (newMinPlayers != MinPlayersPerTeam || newMaxPlayers != MaxPlayersPerTeam)
+        {
+            changed.Add(FieldPlayerLimits);
+        }
+
         EnsureCanChange(changed, asAdmin);
+
+        if (changed.Contains(FieldPlayerLimits)
+            && Teams.Any(t => t.Status != TeamRegistrationStatus.Rejected
+                && (t.Players.Count < newMinPlayers || t.Players.Count > newMaxPlayers)))
+        {
+            throw new BusinessRuleException("Istnieją zgłoszone drużyny, których liczba zawodników nie mieści się w nowym zakresie.");
+        }
 
         if (changed.Contains(FieldFormat) && Matches.Count > 0)
         {
@@ -307,6 +344,8 @@ public class Tournament
         MaxTeams = maxTeams;
         EntryFee = validatedFee;
         EntryFeeCurrency = normalizedCurrency;
+        MinPlayersPerTeam = newMinPlayers;
+        MaxPlayersPerTeam = newMaxPlayers;
     }
 
     /// <summary>
@@ -375,6 +414,7 @@ public class Tournament
     private const string FieldMaxTeams = "limit drużyn";
     private const string FieldScoringRules = "punktacja";
     private const string FieldEntryFee = "opłata wpisowa";
+    private const string FieldPlayerLimits = "limity zawodników";
 
     /// <summary>
     /// Pola, które organizator może zmienić w danym statusie. Szkic: wszystkie.
@@ -382,10 +422,29 @@ public class Tournament
     private static string[]? EditableFieldsIn(TournamentStatus status) => status switch
     {
         TournamentStatus.Draft => null,
-        TournamentStatus.RegistrationOpen => [FieldName, FieldStartsAt, FieldMaxTeams],
+        TournamentStatus.RegistrationOpen => [FieldName, FieldStartsAt, FieldMaxTeams, FieldPlayerLimits],
         TournamentStatus.InProgress => [FieldName],
         _ => []
     };
+
+    /// <summary>Zakres zawodników w drużynie: minimum od 1, maksimum do <see cref="PlayersLimit"/>, minimum nie większe niż maksimum.</summary>
+    public static void ValidatePlayerLimits(int minPlayers, int maxPlayers)
+    {
+        if (minPlayers < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(minPlayers), "Minimalna liczba zawodników musi wynosić co najmniej 1.");
+        }
+
+        if (maxPlayers > PlayersLimit)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxPlayers), $"Maksymalna liczba zawodników nie może przekraczać {PlayersLimit}.");
+        }
+
+        if (minPlayers > maxPlayers)
+        {
+            throw new ArgumentException("Minimalna liczba zawodników nie może być większa od maksymalnej.", nameof(minPlayers));
+        }
+    }
 
     private void EnsureCanChange(List<string> changed, bool asAdmin)
     {

@@ -72,32 +72,29 @@ public class Team
         return payment;
     }
 
-    /// <summary>Najmniejsza liczba zawodników w drużynie.</summary>
-    public const int MinPlayers = 1;
-
-    /// <summary>Największa liczba zawodników w drużynie.</summary>
-    public const int MaxPlayers = 30;
-
-    /// <summary>Sprawdza, czy liczba zawodników mieści się w dozwolonym zakresie (<see cref="MinPlayers"/>–<see cref="MaxPlayers"/>).</summary>
-    public static void ValidatePlayerCount(int count)
+    /// <summary>
+    /// Sprawdza, czy liczba zawodników mieści się w zakresie ustalonym przez organizatora turnieju
+    /// (<c>Tournament.MinPlayersPerTeam</c>–<c>Tournament.MaxPlayersPerTeam</c>).
+    /// </summary>
+    public static void ValidatePlayerCount(int count, int minPlayers, int maxPlayers)
     {
-        if (count < MinPlayers)
+        if (count < minPlayers)
         {
-            throw new BusinessRuleException($"Drużyna musi mieć co najmniej {MinPlayers} zawodnika.");
+            throw new BusinessRuleException($"Drużyna musi mieć co najmniej {minPlayers} zawodników.");
         }
 
-        if (count > MaxPlayers)
+        if (count > maxPlayers)
         {
-            throw new BusinessRuleException($"Drużyna może mieć najwyżej {MaxPlayers} zawodników.");
+            throw new BusinessRuleException($"Drużyna może mieć najwyżej {maxPlayers} zawodników.");
         }
     }
 
     /// <summary>
     /// Zastępuje cały skład drużyny. Liczba zawodników i numery na koszulkach są sprawdzane przed zmianą składu.
     /// </summary>
-    public void ReplacePlayers(IReadOnlyList<(string FullName, int? JerseyNumber)> players)
+    public void ReplacePlayers(IReadOnlyList<(string FullName, int? JerseyNumber)> players, int minPlayers, int maxPlayers)
     {
-        ValidatePlayerCount(players.Count);
+        ValidatePlayerCount(players.Count, minPlayers, maxPlayers);
 
         Players.Clear();
         foreach (var (fullName, jerseyNumber) in players)

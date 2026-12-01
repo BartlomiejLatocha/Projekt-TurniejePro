@@ -13,4 +13,6 @@ public sealed record UpdateTournamentRequest(
     [Required, StringLength(50)] string Discipline,
     [EnumDataType(typeof(TournamentFormat))] TournamentFormat Format,
     DateTimeOffset StartsAt,
-    [Range(2, 128)] int MaxTeams);
+    [Range(2, 128)] int MaxTeams,
+    [Range(1, 50)] int? MinPlayersPerTeam = null,
+    [Range(1, 50)] int? MaxPlayersPerTeam = null);

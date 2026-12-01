@@ -74,6 +74,19 @@ else
             <ValidationMessage For="() => model.MaxTeams" class="text-danger" />
         </div>
 
+        <div class="row g-3 mb-4">
+            <div class="col-md-6">
+                <label class="form-label" for="edit-min-players">Minimalna liczba zawodników w drużynie</label>
+                <InputNumber id="edit-min-players" class="form-control" @bind-Value="model.MinPlayersPerTeam" />
+                <ValidationMessage For="() => model.MinPlayersPerTeam" class="text-danger" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="edit-max-players">Maksymalna liczba zawodników w drużynie</label>
+                <InputNumber id="edit-max-players" class="form-control" @bind-Value="model.MaxPlayersPerTeam" />
+                <ValidationMessage For="() => model.MaxPlayersPerTeam" class="text-danger" />
+            </div>
+        </div>
+
         <button type="submit" class="btn btn-primary" disabled="@isSubmitting">Zapisz zmiany</button>
         <a class="btn btn-outline-secondary ms-2" href="/tournaments/@TournamentId">Anuluj</a>
     </EditForm>
@@ -103,7 +116,9 @@ else
                 Discipline = tournament.Discipline,
                 Format = tournament.Format,
                 StartsAt = tournament.StartsAt.ToLocalTime().DateTime,
-                MaxTeams = tournament.MaxTeams
+                MaxTeams = tournament.MaxTeams,
+                MinPlayersPerTeam = tournament.MinPlayersPerTeam,
+                MaxPlayersPerTeam = tournament.MaxPlayersPerTeam
             };
         }
 
@@ -135,9 +150,16 @@ else
 
         try
         {
+            if (model.MinPlayersPerTeam > model.MaxPlayersPerTeam)
+            {
+                errorMessage = "Minimalna liczba zawodników nie może być większa od maksymalnej.";
+                return;
+            }
+
             // Termin z formularza traktujemy jako czas lokalny i wysyłamy w UTC, zgodnie z kontraktem API.
             var startsAt = new DateTimeOffset(DateTime.SpecifyKind(model.StartsAt, DateTimeKind.Local)).ToUniversalTime();
-            var request = new UpdateTournamentRequest(model.Name, model.Discipline, model.Format, startsAt, model.MaxTeams);
+            var request = new UpdateTournamentRequest(model.Name, model.Discipline, model.Format, startsAt, model.MaxTeams,
+                model.MinPlayersPerTeam, model.MaxPlayersPerTeam);
 
             var result = await TournamentApi.UpdateTournamentAsync(TournamentId, request, accessToken);
             if (result.Tournament is not null)
@@ -171,5 +193,11 @@ else
 
         [Range(2, 128, ErrorMessage = "Limit drużyn musi być z zakresu 2–128.")]
         public int MaxTeams { get; set; } = 8;
+
+        [Range(1, 50, ErrorMessage = "Minimalna liczba zawodników musi być z zakresu 1–50.")]
+        public int MinPlayersPerTeam { get; set; } = 1;
+
+        [Range(1, 50, ErrorMessage = "Maksymalna liczba zawodników musi być z zakresu 1–50.")]
+        public int MaxPlayersPerTeam { get; set; } = 30;
     }
 }

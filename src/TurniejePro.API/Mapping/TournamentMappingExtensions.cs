@@ -14,7 +14,9 @@ public static class TournamentMappingExtensions
             (Contracts.Tournaments.TournamentFormat)tournament.Format,
             tournament.StartsAt,
             tournament.MaxTeams,
-            tournament.OrganizerId);
+            tournament.OrganizerId,
+            tournament.MinPlayersPerTeam,
+            tournament.MaxPlayersPerTeam);
     }
 
     public static TournamentDetailsResponse ToDetailsResponse(this Tournament tournament)
@@ -34,6 +36,8 @@ public static class TournamentMappingExtensions
                 tournament.ScoringRules.PointsForDraw,
                 tournament.ScoringRules.PointsForLoss,
                 tournament.ScoringRules.AllowDraws),
-            (Contracts.Tournaments.TournamentStatus)tournament.Status);
+            (Contracts.Tournaments.TournamentStatus)tournament.Status,
+            tournament.MinPlayersPerTeam,
+            tournament.MaxPlayersPerTeam);
     }
 }

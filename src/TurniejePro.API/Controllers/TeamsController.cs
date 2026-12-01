@@ -76,7 +76,7 @@ public class TeamsController : ControllerBase
         }
 
         // Błędne dane drużyny lub zawodników (ArgumentException, BusinessRuleException) zamienia na 400 globalny handler
-        Team.ValidatePlayerCount(request.Players?.Count ?? 0);
+        Team.ValidatePlayerCount(request.Players?.Count ?? 0, tournament.MinPlayersPerTeam, tournament.MaxPlayersPerTeam);
         var team = new Team(request.Name, request.TournamentId, captainId, request.ContactEmail);
 
         if (request.Players is not null)
@@ -372,7 +372,7 @@ public class TeamsController : ControllerBase
         // Liczba zawodników (1–30) i numery na koszulkach: BusinessRuleException zamienia na 400 globalny handler
         var players = (request.Players ?? []).Select(p => (p.FullName, p.JerseyNumber)).ToList();
         team.UpdateDetails(request.Name, request.ContactEmail);
-        team.ReplacePlayers(players);
+        team.ReplacePlayers(players, tournament.MinPlayersPerTeam, tournament.MaxPlayersPerTeam);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

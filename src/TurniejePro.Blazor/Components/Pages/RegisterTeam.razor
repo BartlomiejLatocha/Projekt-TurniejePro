@@ -80,6 +80,8 @@ else
 
         <h2 class="h5">Zawodnicy</h2>
 
+        <p class="text-muted small">@PlayersHint</p>
+
         @for (var i = 0; i < model.Players.Count; i++)
         {
             var index = i;
@@ -100,7 +102,7 @@ else
             </div>
         }
 
-        <button type="button" class="btn btn-outline-secondary mb-4" @onclick="AddPlayer">Dodaj zawodnika</button>
+        <button type="button" class="btn btn-outline-secondary mb-4" disabled="@(SelectedTournament is { } st && model.Players.Count >= st.MaxPlayersPerTeam)" @onclick="AddPlayer">Dodaj zawodnika</button>
 
         <div>
             <button type="submit" class="btn btn-primary" disabled="@isSubmitting">Zgłoś drużynę</button>
@@ -111,6 +113,12 @@ else
 @code {
     private TeamForm model = CreateEmptyForm();
     private IReadOnlyList<TournamentResponse> tournaments = [];
+
+    private TournamentResponse? SelectedTournament => tournaments.FirstOrDefault(t => t.Id == model.TournamentId);
+
+    private string PlayersHint => SelectedTournament is { } t
+        ? $"Liczba zawodników: {model.Players.Count} (wymagane od {t.MinPlayersPerTeam} do {t.MaxPlayersPerTeam})."
+        : "Wybierz turniej, aby zobaczyć wymagany zakres zawodników.";
     private string? errorMessage;
     private string? successMessage;
     private bool isSubmitting;
@@ -249,6 +257,19 @@ else
     // Walidacja zawodników: pola w pętli nie są objęte walidacją formularza, więc sprawdzamy je ręcznie.
     private string? FirstPlayerError()
     {
+        if (SelectedTournament is { } limits)
+        {
+            if (model.Players.Count < limits.MinPlayersPerTeam)
+            {
+                return $"Drużyna musi mieć co najmniej {limits.MinPlayersPerTeam} zawodników.";
+            }
+
+            if (model.Players.Count > limits.MaxPlayersPerTeam)
+            {
+                return $"Drużyna może mieć najwyżej {limits.MaxPlayersPerTeam} zawodników.";
+            }
+        }
+
         foreach (var player in model.Players)
         {
             var results = new List<ValidationResult>();

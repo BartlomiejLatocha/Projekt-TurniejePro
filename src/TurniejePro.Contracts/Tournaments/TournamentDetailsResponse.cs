@@ -11,4 +11,6 @@ public sealed record TournamentDetailsResponse(
     Guid? OrganizerId,
     int TeamsCount,
     ScoringRulesRequest ScoringRules,
-    TournamentStatus Status = TournamentStatus.Draft);
+    TournamentStatus Status = TournamentStatus.Draft,
+    int MinPlayersPerTeam = 1,
+    int MaxPlayersPerTeam = 30);

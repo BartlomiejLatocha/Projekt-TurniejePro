@@ -45,6 +45,14 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
         builder.Ignore(t => t.IsStarted);
         builder.Ignore(t => t.HasEntryFee);
 
+        builder.Property(t => t.MinPlayersPerTeam)
+            .IsRequired()
+            .HasDefaultValue(Tournament.DefaultMinPlayersPerTeam);
+
+        builder.Property(t => t.MaxPlayersPerTeam)
+            .IsRequired()
+            .HasDefaultValue(Tournament.DefaultMaxPlayersPerTeam);
+
         builder.OwnsOne(t => t.ScoringRules, sr =>
         {
             sr.Property(s => s.PointsForWin)
