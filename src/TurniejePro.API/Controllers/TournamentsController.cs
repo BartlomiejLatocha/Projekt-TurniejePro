@@ -111,7 +111,9 @@ public class TournamentsController : ControllerBase
             organizerId,
             scoringRules,
             minPlayersPerTeam: request.MinPlayersPerTeam,
-            maxPlayersPerTeam: request.MaxPlayersPerTeam);
+            maxPlayersPerTeam: request.MaxPlayersPerTeam,
+            entryFee: request.EntryFee,
+            entryFeeCurrency: request.EntryFeeCurrency);
 
         await _unitOfWork.Tournaments.AddAsync(tournament, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -162,7 +164,9 @@ public class TournamentsController : ControllerBase
             request.MaxTeams,
             asAdmin: User.HasClaim("role", Roles.Admin),
             minPlayersPerTeam: request.MinPlayersPerTeam,
-            maxPlayersPerTeam: request.MaxPlayersPerTeam);
+            maxPlayersPerTeam: request.MaxPlayersPerTeam,
+            entryFee: request.EntryFee,
+            entryFeeCurrency: request.EntryFeeCurrency);
 
         _unitOfWork.Tournaments.Update(tournament);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

@@ -19,4 +19,6 @@ public sealed record TournamentResponse(
     int MaxTeams,
     Guid? OrganizerId,
     int MinPlayersPerTeam = 1,
-    int MaxPlayersPerTeam = 30);
+    int MaxPlayersPerTeam = 30,
+    decimal EntryFee = 0m,
+    string EntryFeeCurrency = "PLN");

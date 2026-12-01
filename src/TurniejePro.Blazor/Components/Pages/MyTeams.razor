@@ -40,6 +40,7 @@ else
                     <th>Etap turnieju</th>
                     <th>Termin</th>
                     <th class="text-center">Zawodnicy</th>
+                    <th>Wpisowe</th>
                     <th>Akcje</th>
                 </tr>
             </thead>
@@ -53,6 +54,9 @@ else
                         <td>@StatusLabel(team.TournamentStatus)</td>
                         <td>@team.TournamentStartsAt.ToLocalTime().ToString("g")</td>
                         <td class="text-center">@team.PlayersCount</td>
+                        <td>
+                            <EntryFeePayment TeamId="@team.Id" Fee="@team.TournamentEntryFee" />
+                        </td>
                         <td>
                             @if (IsEditable(team.TournamentStatus))
                             {

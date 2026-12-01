@@ -104,6 +104,18 @@ else
                 <dt class="col-sm-3">Zawodnicy w drużynie</dt>
                 <dd class="col-sm-9">od @tournament.MinPlayersPerTeam do @tournament.MaxPlayersPerTeam</dd>
 
+                <dt class="col-sm-3">Opłata wpisowa</dt>
+                <dd class="col-sm-9">
+                    @if (tournament.EntryFee > 0m)
+                    {
+                        <span class="badge text-bg-warning me-1">Płatny</span>@tournament.EntryFee.ToString("0.00") @tournament.EntryFeeCurrency
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-success">Bezpłatny</span>
+                    }
+                </dd>
+
                 <dt class="col-sm-3">Status</dt>
                 <dd class="col-sm-9">@StatusLabel(tournament.Status)</dd>
 

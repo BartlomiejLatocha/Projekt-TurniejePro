@@ -13,4 +13,6 @@ public sealed record TournamentDetailsResponse(
     ScoringRulesRequest ScoringRules,
     TournamentStatus Status = TournamentStatus.Draft,
     int MinPlayersPerTeam = 1,
-    int MaxPlayersPerTeam = 30);
+    int MaxPlayersPerTeam = 30,
+    decimal EntryFee = 0m,
+    string EntryFeeCurrency = "PLN");

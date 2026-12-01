@@ -53,7 +53,8 @@ public static class ProfileMappingExtensions
             (ContractFormat)tournament.Format,
             (ContractStatus)tournament.Status,
             tournament.StartsAt,
-            (ContractPaymentStatus)TeamPaymentState.For(team, tournament).Status);
+            (ContractPaymentStatus)TeamPaymentState.For(team, tournament).Status,
+            tournament.EntryFee);
     }
 
     /// <summary>
