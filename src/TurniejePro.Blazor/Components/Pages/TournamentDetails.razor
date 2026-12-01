@@ -1,7 +1,9 @@
 @page "/tournaments/{TournamentId:guid}"
 @rendermode InteractiveServer
+@using System.Globalization
 @using TurniejePro.Blazor.Services
 @using TurniejePro.Contracts.Teams
+@using TurniejePro.Contracts.Matches
 @using TurniejePro.Contracts.Tournaments
 @inject TournamentApiClient TournamentApi
 @inject TeamApiClient TeamApi
@@ -55,6 +57,12 @@ else
                     {
                         @if (canChangeLifecycle)
                         {
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <label class="small mb-0" for="first-round-date">Data 1. rundy</label>
+                                <input id="first-round-date" type="datetime-local" class="form-control form-control-sm" style="width:auto" value="@firstRoundText" @onchange="e => firstRoundText = e.Value?.ToString() ?? string.Empty" />
+                                <label class="small mb-0" for="days-between">Co ile dni</label>
+                                <input id="days-between" type="number" min="1" max="60" class="form-control form-control-sm" style="width:90px" value="@daysBetweenText" @onchange="e => daysBetweenText = e.Value?.ToString() ?? string.Empty" />
+                            </div>
                             <button type="button" class="btn btn-primary" disabled="@isBusy" @onclick="() => confirmAction = ManagementAction.Generate">Generuj terminarz</button>
                         }
                         <a class="btn btn-outline-secondary" href="/tournaments/@TournamentId/edit">Edytuj turniej</a>
@@ -194,6 +202,8 @@ else
     private bool isBusy;
     private string? managementError;
     private string? successMessage;
+    private string firstRoundText = string.Empty;
+    private string daysBetweenText = "7";
     private int contentVersion;
 
     // Akcje organizatora wymagają potwierdzenia: pierwszy klik pyta, drugi wykonuje.
@@ -221,7 +231,21 @@ else
         {
             if (action == ManagementAction.Generate)
             {
-                var result = await TournamentApi.GenerateScheduleAsync(TournamentId, accessToken);
+                if (!int.TryParse(daysBetweenText, out var daysBetween) || daysBetween is < 1 or > 60)
+                {
+                    managementError = "Odstęp między rundami musi być z zakresu 1–60 dni.";
+                    return;
+                }
+
+                // Bez daty 1. rundy terminarz powstaje bez dat ("termin do ustalenia").
+                GenerateScheduleRequest? request = null;
+                if (DateTime.TryParse(firstRoundText, CultureInfo.InvariantCulture, DateTimeStyles.None, out var firstRound))
+                {
+                    var firstRoundUtc = new DateTimeOffset(DateTime.SpecifyKind(firstRound, DateTimeKind.Local)).ToUniversalTime();
+                    request = new GenerateScheduleRequest(null, null, firstRoundUtc, daysBetween);
+                }
+
+                var result = await TournamentApi.GenerateScheduleAsync(TournamentId, accessToken, request);
                 if (result.Schedule is null)
                 {
                     managementError = result.ErrorMessage;

@@ -1,9 +1,11 @@
 @page "/tournaments/{TournamentId:guid}/schedule"
 @rendermode InteractiveServer
+@using System.Globalization
 @using TurniejePro.Blazor.Services
 @using TurniejePro.Contracts.Matches
 @using TurniejePro.Contracts.Tournaments
 @inject TournamentApiClient TournamentApi
+@inject AuthSession Session
 
 <PageTitle>Terminarz</PageTitle>
 
@@ -40,11 +42,25 @@ else
         <p><a href="/tournaments/@TournamentId/results">Wpisz wyniki (panel organizatora)</a></p>
     </RoleView>
 
+    @if (scheduleError is not null)
+    {
+        <div class="alert alert-danger" role="alert">@scheduleError</div>
+    }
+
     @if (schedule is not null)
     {
         @foreach (var round in schedule.Rounds)
         {
-            <h3 class="h5 mt-4">@(round.Matches.Any(m => m.Group is not null) ? "Kolejka" : RoundTitle(schedule.Format)) @round.Round</h3>
+            <h3 class="h5 mt-4">@(round.Matches.Any(m => m.Group is not null) ? "Kolejka" : RoundTitle(schedule.Format)) @round.Round
+                <span class="text-muted fs-6 ms-2">@RoundDateFormatter.Label(round.Date)</span>
+            </h3>
+            <RoleView RequireOwner="true" Owner="tournament?.OrganizerId">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <input type="datetime-local" class="form-control form-control-sm" style="width:auto" value="@GetRoundDateText(round.Round)" @onchange="e => SetRoundDateText(round.Round, e.Value?.ToString())" aria-label="Data rundy" />
+                    <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => SaveRoundDateAsync(round.Round, clear: false)">Zapisz datę</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => SaveRoundDateAsync(round.Round, clear: true)">Usuń datę</button>
+                </div>
+            </RoleView>
 
             <div class="table-responsive">
                 <table class="table align-middle">
@@ -94,7 +110,49 @@ else
     private TournamentDetailsResponse? tournament;
     private ScheduleResponse? schedule;
     private string? errorMessage;
+    private string? scheduleError;
     private bool isLoading = true;
+    private readonly Dictionary<int, string?> roundDateTexts = new();
+
+    private string GetRoundDateText(int round) => roundDateTexts.GetValueOrDefault(round) ?? string.Empty;
+
+    private void SetRoundDateText(int round, string? text) => roundDateTexts[round] = text;
+
+    private async Task SaveRoundDateAsync(int round, bool clear)
+    {
+        scheduleError = null;
+        var accessToken = Session.Current?.AccessToken;
+        if (accessToken is null)
+        {
+            scheduleError = "Sesja wygasła. Zaloguj się ponownie.";
+            return;
+        }
+
+        DateTimeOffset? date = null;
+        if (!clear)
+        {
+            if (!DateTime.TryParse(GetRoundDateText(round), CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+            {
+                scheduleError = "Podaj datę i godzinę rundy.";
+                return;
+            }
+
+            date = new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)).ToUniversalTime();
+        }
+
+        var result = await TournamentApi.SetRoundDateAsync(TournamentId, round, date, accessToken);
+        if (result.Round is null)
+        {
+            scheduleError = result.ErrorMessage;
+            return;
+        }
+
+        // Po zmianie wczytujemy terminarz od nowa, żeby nagłówki pokazały zapisaną datę.
+        var reloaded = await TournamentApi.GetScheduleAsync(TournamentId);
+        schedule = reloaded.Schedule;
+        scheduleError = reloaded.ErrorMessage;
+        roundDateTexts.Remove(round);
+    }
 
     protected override async Task OnInitializedAsync()
     {

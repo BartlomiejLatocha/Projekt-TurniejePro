@@ -62,9 +62,16 @@ public sealed class TournamentApiClient(HttpClient http)
     /// <summary>
     /// Generuje terminarz turnieju (POST). Wymaga tokenu organizatora. Błąd (np. terminarz już istnieje) wraca jako komunikat.
     /// </summary>
-    public async Task<ScheduleLoadResult> GenerateScheduleAsync(Guid tournamentId, string accessToken, CancellationToken cancellationToken = default)
+    public async Task<ScheduleLoadResult> GenerateScheduleAsync(
+        Guid tournamentId,
+        string accessToken,
+        GenerateScheduleRequest? request = null,
+        CancellationToken cancellationToken = default)
     {
-        using var message = new HttpRequestMessage(HttpMethod.Post, $"api/v1/tournaments/{tournamentId}/schedule");
+        using var message = new HttpRequestMessage(HttpMethod.Post, $"api/v1/tournaments/{tournamentId}/schedule")
+        {
+            Content = request is null ? null : JsonContent.Create(request)
+        };
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
         try
@@ -83,6 +90,41 @@ public sealed class TournamentApiClient(HttpClient http)
         catch (HttpRequestException)
         {
             return new ScheduleLoadResult(null, "Nie udało się połączyć z serwerem API.");
+        }
+    }
+
+    /// <summary>
+    /// Zmienia datę rundy terminarza (PUT). Wymaga tokenu organizatora. Null usuwa datę („termin do ustalenia”).
+    /// </summary>
+    public async Task<RoundDateResult> SetRoundDateAsync(
+        Guid tournamentId,
+        int round,
+        DateTimeOffset? date,
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Put, $"api/v1/tournaments/{tournamentId}/rounds/{round}/date")
+        {
+            Content = JsonContent.Create(new SetRoundDateRequest(date))
+        };
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            using var response = await http.SendAsync(message, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new RoundDateResult(null, await ApiError.ReadMessageAsync(response, cancellationToken));
+            }
+
+            var updated = await response.Content.ReadFromJsonAsync<ScheduleRoundResponse>(cancellationToken);
+            return updated is null
+                ? new RoundDateResult(null, "Serwer zwrócił pustą odpowiedź.")
+                : new RoundDateResult(updated, null);
+        }
+        catch (HttpRequestException)
+        {
+            return new RoundDateResult(null, "Nie udało się połączyć z serwerem API.");
         }
     }
 
@@ -296,6 +338,8 @@ public sealed record ScheduleLoadResult(ScheduleResponse? Schedule, string? Erro
 /// <summary>
 /// Wynik pobrania tabeli ligowej: tabela albo komunikat dla użytkownika.
 /// </summary>
+public sealed record RoundDateResult(ScheduleRoundResponse? Round, string? ErrorMessage);
+
 public sealed record StandingsLoadResult(StandingsResponse? Standings, string? ErrorMessage)
 {
     public static StandingsLoadResult Success(StandingsResponse standings) => new(standings, null);
