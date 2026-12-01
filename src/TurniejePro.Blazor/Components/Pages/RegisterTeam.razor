@@ -27,6 +27,14 @@ else
         <div class="alert alert-success" role="status">@successMessage</div>
     }
 
+    @if (paymentTeamId is { } payTeamId && paymentFee > 0m)
+    {
+        <div class="alert alert-info d-flex flex-wrap gap-3 align-items-center" role="region" aria-label="Opłata wpisowa">
+            <span>Wpisowe za zgłoszenie: <strong>@paymentFee.ToString("0.00") PLN</strong></span>
+            <EntryFeePayment @key="payTeamId" TeamId="@payTeamId" Fee="@paymentFee" />
+        </div>
+    }
+
     @if (errorMessage is not null)
     {
         <div class="alert alert-danger" role="alert">@errorMessage</div>
@@ -121,6 +129,8 @@ else
         : "Wybierz turniej, aby zobaczyć wymagany zakres zawodników.";
     private string? errorMessage;
     private string? successMessage;
+    private Guid? paymentTeamId;
+    private decimal paymentFee;
     private bool isSubmitting;
     private bool canRegister;
 
@@ -236,6 +246,10 @@ else
                         successMessage += $" Logo nie zostało zapisane: {logoResult.ErrorMessage}";
                     }
                 }
+
+                // Wpisowe z wybranego turnieju: po zgłoszeniu kapitan może od razu zapłacić
+                paymentTeamId = team.Id;
+                paymentFee = SelectedTournament?.EntryFee ?? 0m;
 
                 model = CreateEmptyForm();
                 model.TournamentId = tournamentId;

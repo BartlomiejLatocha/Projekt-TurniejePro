@@ -9,6 +9,11 @@
 @* Opłata wpisowa drużyny: stan płatności i przycisk. Tryb Fake: zwykły przycisk (zamówienie i potwierdzenie od razu).
    Tryb sandbox/live: przycisk PayPal z JS SDK (paypal.js), który wywołuje CreateOrderAsync i CaptureAsync. *@
 
+@if (infoMessage is not null)
+{
+    <div class="alert alert-success py-1 px-2 small mb-1" role="status">@infoMessage</div>
+}
+
 @if (Fee <= 0m)
 {
     <span class="text-muted">—</span>
@@ -64,7 +69,10 @@ else
     private TeamPaymentResponse? state;
     private PaymentConfigResponse? config;
     private string? errorMessage;
+    private string? infoMessage;
     private bool isLoading = true;
+
+    private const string PaidMessage = "Płatność została potwierdzona. Dziękujemy!";
     private bool isBusy;
     private bool sdkRequested;
     private DotNetObjectReference<EntryFeePayment>? dotNetRef;
@@ -159,6 +167,7 @@ else
             if (captured.Value is { } paid)
             {
                 state = paid;
+                infoMessage = PaidMessage;
             }
             else
             {
@@ -200,6 +209,7 @@ else
         {
             state = paid;
             errorMessage = null;
+            infoMessage = PaidMessage;
         }
         else
         {
@@ -207,6 +217,26 @@ else
         }
 
         StateHasChanged();
+    }
+
+    // Wywoływane z paypal.js, gdy kupujący zamknie okienko PayPal bez zatwierdzenia.
+    [JSInvokable]
+    public Task CancelAsync()
+    {
+        infoMessage = null;
+        errorMessage = "Płatność została anulowana. Możesz spróbować ponownie.";
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    // Wywoływane z paypal.js, gdy PayPal zwróci błąd (także odrzucone zamówienie).
+    [JSInvokable]
+    public Task ReportErrorAsync()
+    {
+        infoMessage = null;
+        errorMessage = "Płatność nie powiodła się. Spróbuj ponownie.";
+        StateHasChanged();
+        return Task.CompletedTask;
     }
 
     public async ValueTask DisposeAsync()

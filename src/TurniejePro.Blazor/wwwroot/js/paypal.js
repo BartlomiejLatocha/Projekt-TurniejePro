@@ -23,6 +23,12 @@ window.tpPayPal = {
             },
             onApprove: function (data) {
                 return dotNetRef.invokeMethodAsync('CaptureAsync', data.orderID);
+            },
+            onCancel: function () {
+                return dotNetRef.invokeMethodAsync('CancelAsync');
+            },
+            onError: function () {
+                return dotNetRef.invokeMethodAsync('ReportErrorAsync');
             }
         }).render('#' + containerId);
     }
