@@ -55,6 +55,7 @@ else
 
                         <div class="tp-bracket-title" style="left: @(Left(roundIndex))px; width: @(CardWidth)px; --r: @roundIndex;">
                             @RoundTitle(remaining)
+                            <div class="small text-muted">@RoundDateFormatter.Label(rounds[roundIndex].Date)</div>
                         </div>
 
                         @foreach (var match in rounds[roundIndex].Matches)
