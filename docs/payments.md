@@ -239,8 +239,39 @@ Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `Pa
 | Poziom | Co sprawdza | Gdzie | Pieniądze |
 |---|---|---|---|
 | **A. Atrapa (`Fake`)** | cała logika: statusy, uprawnienia, kwoty, idempotencja, akceptacja tylko opłaconych, zwrot | testy automatyczne w CI, praca lokalna bez konta PayPal | żadne |
-| **B. Prawdziwy klient na nagranych odpowiedziach** | że wysyłamy poprawne żądania (adresy, nagłówki, JSON) i rozumiemy odpowiedzi PayPala; atrapa `HttpMessageHandler` z odpowiedziami z dokumentacji PayPala | testy automatyczne w CI | żadne |
+| **B. Prawdziwy klient na atrapie serwera PayPala** | że wysyłamy poprawne żądania (adresy, nagłówki, JSON) i rozumiemy odpowiedzi PayPala, także błędne; atrapa `HttpMessageHandler` z odpowiedziami w formacie PayPal Orders v2 / Payments v2, osobno dla samego klienta i dla całego API | testy automatyczne w CI | żadne |
 | **C. Sandbox PayPala** | prawdziwe okienko PayPal, logowanie kontem testowym, zwrot widoczny w panelu sandboxa | ręcznie, przed demo | fikcyjne saldo sandboxa |
+
+### Stan wdrożenia (KAN-309): testy płatności z podstawionym klientem PayPal
+
+Testy poziomu A (tryb `Fake`) powstały razem z funkcjami (`PaymentOrderIntegrationTests`, `PaymentCaptureIntegrationTests`, `PaymentRefundIntegrationTests`, `TeamPaymentServiceTests`, `PayPalConfigurationTests`), a poziomu B dla samego klienta razem z KAN-288 (`PayPalClientTests`). KAN-309 dodaje to, czego brakowało:
+
+| Plik testów | Co sprawdza |
+|---|---|
+| `PaymentsWithStubbedPayPalTests` | prawdziwy `PayPalClient` przez **całe API** (kontroler → serwis → klient HTTP → atrapa serwera PayPala `PayPalSandboxStub`): cała droga zamówienie → zatwierdzenie → `capture` → akceptacja oraz odrzucenie ze zwrotem; kwota, `custom_id`, `invoice_id` i `PayPal-Request-Id` w żądaniu pochodzą z bazy; wszystkie żądania idą po https do `api-m.sandbox.paypal.com` z danymi aplikacji z konfiguracji; `capture` przed zatwierdzeniem, pobranie z inną kwotą, walutą, drużyną albo statusem `DECLINED`/`PENDING`, powtórzone `capture` (bez drugiego pobrania), pieniądze pobrane przez PayPal bez zapisu u nas (odzyskanie), awaria i brak połączenia z PayPalem (`502`, brak zapisanej płatności, żadnych szczegółów technicznych w odpowiedzi), token, który wygasł, nieudany zwrot i jego ponowienie z tym samym kluczem idempotencji |
+| `PayPalClientContractGapsTests` | klient bez API: przekroczenie czasu oczekiwania i anulowanie przez wywołującego (nie jest opakowane w błąd płatności), odpowiedzi 2xx, które nie są JSON-em albo nie mają wymaganych pól, komunikaty dla poszczególnych odmów PayPala, ucieczka identyfikatorów w adresie, odczyt już pobranego zamówienia, różne kształty odpowiedzi z pobrania, jeden token przy równoległych żądaniach |
+| `PayPalClientTests` (dopisane w KAN-309) | odpowiedzi PayPala o nieoczekiwanym kształcie: JSON niebędący obiektem (także w odpowiedzi odmownej, w tokenie i przy odczycie zamówienia po `ORDER_ALREADY_CAPTURED`), pola o złym typie, zagnieżdżone elementy o złym kształcie, kwota, której nie da się odczytać, brak pobrania w odpowiedzi, czas ważności tokenu, którego nie da się odczytać; wszystkie dają `PaymentProviderException`, nie zwykły wyjątek |
+| `PayPalSecretsNotInRepositoryTests` | kryterium 7 epiku, „`Secret` nie występuje w repozytorium”: w konfiguracji w repozytorium nie ma `PayPal:Secret` ani `PayPal:ClientId`, a tryb to `Fake`; żaden plik tekstowy nie przypisuje im prawdziwej wartości (wzorce typu `<secret>` w dokumentacji są dozwolone); w repozytorium nie ma plików z lokalnymi sekretami; projekt API ma `UserSecretsId`. Test nie zna żadnych prawdziwych danych i nie wypisuje wartości, tylko plik, linię i nazwę klucza |
+
+Jak to działa: `PayPalStubFactory` uruchamia API z `PayPal:Mode=Sandbox` i wymyślonymi danymi aplikacji, a prawdziwemu `PayPalClient` podstawia zamiast sieci `PayPalSandboxStub`. Atrapa pamięta zamówienia, pobrania i zwroty, sprawdza dane aplikacji i token, wymaga zatwierdzenia zamówienia przed pobraniem i zachowuje idempotencję po `PayPal-Request-Id`. Kwotę, walutę i drużynę odpowiedzi bierze z żądania utworzenia zamówienia, więc potwierdzenie płatności po stronie serwera sprawdzane jest na prawdziwych danych, nie zapisanych na sztywno. Testy nie łączą się z internetem i nie potrzebują konta PayPal; uruchomienie samych testów płatności:
+
+```bash
+dotnet test --filter "FullyQualifiedName~Payment|FullyQualifiedName~PayPal"
+```
+
+Kryteria akceptacji epiku a testy automatyczne:
+
+| Kryterium | Pokrycie |
+|---|---|
+| 1. Turniej z opłatą, zmiana tylko w szkicu | opłata i jej zmiana tylko w szkicu: `TournamentTests` (domena). **Brak testu przez API**: `EntryFee` w żądaniach tworzenia i edycji turnieju dojdzie z KAN-297, do tego czasu testy płatności ustawiają opłatę w bazie |
+| 2. Zgłoszenie i płatność kontem testowym | `PaymentCaptureIntegrationTests` (`Fake`), `PaymentsWithStubbedPayPalTests` (klient HTTP). Samo okienko PayPal sprawdza się ręcznie (poziom C), do czasu KAN-307 |
+| 3. Akceptacja tylko opłaconych | `PaymentCaptureIntegrationTests`, `PaymentsWithStubbedPayPalTests` |
+| 4. Odrzucenie opłaconego zwraca pieniądze | `PaymentRefundIntegrationTests`, `PaymentsWithStubbedPayPalTests` |
+| 5. Podsumowanie wpłat | **Brak**: endpoint podsumowania wpłat jeszcze nie istnieje (zadanie Radosława i Bartłomieja z kroku 5) |
+| 6. Turniej bezpłatny działa jak dawniej | `PaymentCaptureIntegrationTests` (`Accept_InFreeTournament_StillWorksWithoutPayment`, `NotRequired`), `PaymentOrderIntegrationTests` (`FreeTournament_Gets400`) |
+| 7. Testy bez dostępu do PayPala, `Secret` poza repozytorium | cały zestaw działa na atrapach w CI; `PayPalSecretsNotInRepositoryTests` |
+
+Odpowiedzi PayPala o nieoczekiwanym kształcie (znalezione przy pisaniu tych testów i poprawione w tym samym zadaniu): gdy PayPal odpowie JSON-em, który nie jest obiektem (tablica, napis, liczba), polem o złym typie (np. `id` jako liczba, `purchase_units` jako obiekt) albo kwotą, której nie da się odczytać, `PayPalClient` zgłasza `PaymentProviderException`, więc API odpowiada `502`, zgłoszenie i płatność zostają bez zmian i można spróbować ponownie. Wcześniej leciał z tego zwykły wyjątek i `500`. Brak pobrania w odpowiedzi (brak `captures` albo pusta tablica) to nie błąd: zamówienie jest wtedy zgłaszane ze swoim statusem, bez kwoty i bez identyfikatora pobrania, więc serwis oznacza próbę płatności jako nieudaną (`400`) i kapitan może zapłacić jeszcze raz. Odpowiedź odmowna o dziwnym kształcie daje zwykły komunikat „PayPal odrzucił operację” bez kodu problemu.
 
 ### Jak przygotować sandbox (jedna osoba w zespole)
 
@@ -250,9 +281,9 @@ Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `Pa
 4. U siebie, w głównym folderze repozytorium:
 
    ```bash
-   dotnet user-secrets set "PayPal:ClientId" "<client-id>" --project src/TurniejePro.Api
-   dotnet user-secrets set "PayPal:Secret" "<secret>" --project src/TurniejePro.Api
-   dotnet user-secrets set "PayPal:Mode" "Sandbox" --project src/TurniejePro.Api
+   dotnet user-secrets set "PayPal:ClientId" "<client-id>" --project src/TurniejePro.API
+   dotnet user-secrets set "PayPal:Secret" "<secret>" --project src/TurniejePro.API
+   dotnet user-secrets set "PayPal:Mode" "Sandbox" --project src/TurniejePro.API
    ```
 
 5. Dane konta testowego kupującego (e-mail i hasło sandboxa) przekaż zespołowi poza repozytorium. To konto bez prawdziwych pieniędzy, ale i tak nie wpisujemy go do kodu.
@@ -313,7 +344,7 @@ Organizator widzi w panelu turnieju (i w skrócie w „Moich turniejach”), ile
 | 4 | KAN-307 Przycisk PayPal w Blazorze (JS SDK, JS interop) | Bartłomiej Latocha | kontrakt z tego dokumentu |
 | 5 | KAN-308 Zwrot przy odrzuceniu opłaconego zgłoszenia | Radosław Kawa | 306 |
 | 5 | Podsumowanie wpłat: endpoint + widok w panelu organizatora (nowe zadanie) | Radosław Kawa, Bartłomiej Latocha | 306 |
-| — | Testy płatności (poziomy A i B) | Paweł Szczypior | 299–308 |
+| — | KAN-309 Testy płatności (poziomy A i B), patrz [Stan wdrożenia (KAN-309)](#stan-wdrożenia-kan-309-testy-płatności-z-podstawionym-klientem-paypal) | Paweł Szczypior | 299–308 |
 
 Frontend może zaczynać od razu, bo kontrakt jest opisany powyżej, a w trybie `Fake` backend odpowiada bez konta PayPal.
 

@@ -201,6 +201,168 @@ public class PayPalClientTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.RefundCaptureAsync("C", -1, "PLN", PaymentId));
     }
 
+    // --- Odpowiedzi PayPala o nieoczekiwanym kształcie: zawsze PaymentProviderException (502), nigdy zwykły wyjątek (500) ---
+
+    private static readonly string[] NonObjectJson = ["[]", """[{"id":"5O190127TN364715T","status":"COMPLETED"}]""", "\"tekst\"", "42", "true"];
+
+    public static TheoryData<string, string> OperationsAndNonObjectBodies
+    {
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var operation in new[] { "create", "capture", "refund" })
+            {
+                foreach (var body in NonObjectJson)
+                {
+                    data.Add(operation, body);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(OperationsAndNonObjectBodies))]
+    public async Task SuccessfulResponseThatIsNotAJsonObject_BecomesPaymentProviderException(string operation, string body)
+    {
+        var (client, _) = Create(("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson), (Operation(operation).Method, Operation(operation).Path, HttpStatusCode.OK, body));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => Run(client, operation));
+
+        Assert.Equal($"Nie udało się odczytać odpowiedzi PayPala ({Operation(operation).Name}).", exception.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(OperationsAndNonObjectBodies))]
+    public async Task ErrorResponseThatIsNotAJsonObject_StillBecomesPaymentProviderException(string operation, string body)
+    {
+        var (client, _) = Create(("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson), (Operation(operation).Method, Operation(operation).Path, HttpStatusCode.InternalServerError, body));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => Run(client, operation));
+
+        Assert.Equal($"PayPal odrzucił operację: {Operation(operation).Name} (HTTP 500).", exception.Message);
+        Assert.Null(exception.ProviderIssue);
+    }
+
+    [Theory]
+    [InlineData("""{"details":{"issue":"INSTRUMENT_DECLINED"}}""")]
+    [InlineData("""{"details":"INSTRUMENT_DECLINED"}""")]
+    [InlineData("""{"details":[5]}""")]
+    [InlineData("""{"details":[{"issue":5}]}""")]
+    [InlineData("""{"details":[{"issue":{"code":"INSTRUMENT_DECLINED"}}]}""")]
+    [InlineData("""{"name":7}""")]
+    [InlineData("""{"name":["RESOURCE_NOT_FOUND"]}""")]
+    public async Task ErrorResponseWithFieldsOfWrongType_GivesNoProviderIssue(string body)
+    {
+        var (client, _) = Create(
+            ("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson),
+            ("POST", "v2/checkout/orders", HttpStatusCode.BadRequest, body));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() =>
+            client.CreateOrderAsync(new PayPalOrderRequest(PaymentId, TeamId, 5000, "PLN", "x")));
+
+        Assert.Equal("PayPal odrzucił operację: utworzenie zamówienia (HTTP 400).", exception.Message);
+        Assert.Null(exception.ProviderIssue);
+    }
+
+    [Fact]
+    public async Task OrderReadAfterAlreadyCaptured_ThatIsNotAJsonObject_BecomesPaymentProviderException()
+    {
+        var (client, _) = Create(
+            ("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson),
+            ("POST", "v2/checkout/orders/X/capture", HttpStatusCode.UnprocessableEntity, AlreadyCapturedJson),
+            ("GET", "v2/checkout/orders/X", HttpStatusCode.OK, "[]"));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => client.CaptureOrderAsync("X", PaymentId));
+
+        Assert.Equal("Nie udało się odczytać odpowiedzi PayPala (odczyt zamówienia).", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("[]", "Nie udało się odczytać odpowiedzi PayPala (potwierdzenie płatności).")]
+    [InlineData("\"tekst\"", "Nie udało się odczytać odpowiedzi PayPala (potwierdzenie płatności).")]
+    [InlineData("""{"access_token":5}""", "W odpowiedzi PayPala brakuje pola „access_token”.")]
+    [InlineData("""{"access_token":{"value":"A21AAtest"}}""", "W odpowiedzi PayPala brakuje pola „access_token”.")]
+    public async Task TokenResponseThatIsNotUsable_BecomesPaymentProviderException(string tokenBody, string expectedMessage)
+    {
+        var (client, _) = Create(("POST", "v1/oauth2/token", HttpStatusCode.OK, tokenBody));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => client.CaptureOrderAsync("X", PaymentId));
+
+        Assert.Equal(expectedMessage, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"access_token":"A21AAtest","expires_in":"32400"}""")]
+    [InlineData("""{"access_token":"A21AAtest","expires_in":null}""")]
+    public async Task TokenWithUnusableExpiry_IsUsedButNotCached(string tokenBody)
+    {
+        var (client, handler) = Create(
+            ("POST", "v1/oauth2/token", HttpStatusCode.OK, tokenBody),
+            ("POST", "v2/checkout/orders", HttpStatusCode.Created, CreatedOrderJson));
+
+        await client.CreateOrderAsync(new PayPalOrderRequest(PaymentId, TeamId, 5000, "PLN", "x"));
+        await client.CreateOrderAsync(new PayPalOrderRequest(Guid.NewGuid(), TeamId, 5000, "PLN", "x"));
+
+        Assert.Equal(2, handler.Requests.Count(r => r.Path == "v1/oauth2/token"));
+    }
+
+    [Theory]
+    [InlineData("""{"id":5,"status":"CREATED"}""", "create", "id")]
+    [InlineData("""{"id":"5O190127TN364715T","status":{"code":"CREATED"}}""", "create", "status")]
+    [InlineData("""{"id":["x"],"status":"COMPLETED"}""", "capture", "id")]
+    [InlineData("""{"id":"1JU08902781691411","status":true}""", "refund", "status")]
+    public async Task RequiredFieldOfWrongType_IsReportedAsMissing(string body, string operation, string field)
+    {
+        var (client, _) = Create(("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson), (Operation(operation).Method, Operation(operation).Path, HttpStatusCode.OK, body));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => Run(client, operation));
+
+        Assert.Equal($"W odpowiedzi PayPala brakuje pola „{field}”.", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":{}}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[5]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":["x"]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":[]}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":{"id":"C"}}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[5]}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"C","status":"COMPLETED","amount":"50.00"}]}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"C","status":"COMPLETED","amount":{"currency_code":"PLN"}}]}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"C","status":"COMPLETED","amount":{"currency_code":"PLN","value":50}}]}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"C","status":"COMPLETED","amount":{"currency_code":"PLN","value":"pięćdziesiąt"}}]}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"C","status":"COMPLETED","amount":{"currency_code":"PLN","value":"99999999999.00"}}]}}]}""")]
+    [InlineData("""{"id":"X","status":"COMPLETED","purchase_units":[{"payments":{"captures":[{"id":"C","status":"COMPLETED","amount":{"currency_code":"PLN","value":"50.00"},"custom_id":{"team":"x"}}]}}]}""")]
+    public async Task CaptureResponseWithWrongShape_BecomesPaymentProviderException(string body)
+    {
+        var (client, _) = Create(
+            ("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson),
+            ("POST", "v2/checkout/orders/X/capture", HttpStatusCode.OK, body));
+
+        var exception = await Assert.ThrowsAsync<PaymentProviderException>(() => client.CaptureOrderAsync("X", PaymentId));
+
+        Assert.Equal("Nie udało się odczytać odpowiedzi PayPala (potwierdzenie płatności).", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"X","status":"APPROVED"}""")]
+    [InlineData("""{"id":"X","status":"APPROVED","purchase_units":[]}""")]
+    [InlineData("""{"id":"X","status":"APPROVED","purchase_units":[{}]}""")]
+    [InlineData("""{"id":"X","status":"APPROVED","purchase_units":[{"payments":{}}]}""")]
+    [InlineData("""{"id":"X","status":"APPROVED","purchase_units":[{"payments":{"captures":[]}}]}""")]
+    public async Task CaptureResponseWithoutCapture_IsReportedWithOrderStatus(string body)
+    {
+        var (client, _) = Create(
+            ("POST", "v1/oauth2/token", HttpStatusCode.OK, TokenJson),
+            ("POST", "v2/checkout/orders/X/capture", HttpStatusCode.OK, body));
+
+        var capture = await client.CaptureOrderAsync("X", PaymentId);
+
+        Assert.Equal(new PayPalCapture("X", "APPROVED", null, 0, string.Empty, null), capture);
+    }
+
     // --- Kwoty ---
 
     [Theory]
@@ -223,6 +385,22 @@ public class PayPalClientTests
     }
 
     // --- Pomocnicze ---
+
+    private static (string Method, string Path, string Name) Operation(string operation) => operation switch
+    {
+        "create" => ("POST", "v2/checkout/orders", "utworzenie zamówienia"),
+        "capture" => ("POST", "v2/checkout/orders/X/capture", "potwierdzenie płatności"),
+        "refund" => ("POST", "v2/payments/captures/C/refund", "zwrot płatności"),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null)
+    };
+
+    private static Task Run(PayPalClient client, string operation) => operation switch
+    {
+        "create" => client.CreateOrderAsync(new PayPalOrderRequest(PaymentId, TeamId, 5000, "PLN", "x")),
+        "capture" => client.CaptureOrderAsync("X", PaymentId),
+        "refund" => client.RefundCaptureAsync("C", 5000, "PLN", PaymentId),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null)
+    };
 
     private static (PayPalClient Client, StubHandler Handler) Create(params (string Method, string Path, HttpStatusCode Status, string Body)[] responses)
     {
