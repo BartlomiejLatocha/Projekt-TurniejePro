@@ -34,4 +34,5 @@ public sealed record MyTeamResponse(
     TournamentFormat TournamentFormat,
     TournamentStatus TournamentStatus,
     DateTimeOffset TournamentStartsAt,
-    TeamPaymentStatus PaymentStatus = TeamPaymentStatus.NotRequired);
+    TeamPaymentStatus PaymentStatus = TeamPaymentStatus.NotRequired,
+    decimal TournamentEntryFee = 0m);

@@ -15,4 +15,6 @@ public sealed record UpdateTournamentRequest(
     DateTimeOffset StartsAt,
     [Range(2, 128)] int MaxTeams,
     [Range(1, 50)] int? MinPlayersPerTeam = null,
-    [Range(1, 50)] int? MaxPlayersPerTeam = null);
+    [Range(1, 50)] int? MaxPlayersPerTeam = null,
+    [Range(0, 100000)] decimal? EntryFee = null,
+    string? EntryFeeCurrency = null);

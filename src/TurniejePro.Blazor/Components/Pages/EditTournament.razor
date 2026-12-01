@@ -87,6 +87,18 @@ else
             </div>
         </div>
 
+        <div class="form-check mb-2">
+            <InputCheckbox id="edit-has-fee" class="form-check-input" @bind-Value="model.HasEntryFee" />
+            <label class="form-check-label" for="edit-has-fee">Turniej płatny (opłata wpisowa za zgłoszenie)</label>
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label" for="edit-fee">Kwota wpisowego (PLN)</label>
+            <InputNumber id="edit-fee" class="form-control" @bind-Value="model.EntryFee" disabled="@(!model.HasEntryFee)" />
+            <div class="form-text">Opłatę można zmienić tylko w szkicu. Po otwarciu zapisów pole jest zablokowane.</div>
+            <ValidationMessage For="() => model.EntryFee" class="text-danger" />
+        </div>
+
         <button type="submit" class="btn btn-primary" disabled="@isSubmitting">Zapisz zmiany</button>
         <a class="btn btn-outline-secondary ms-2" href="/tournaments/@TournamentId">Anuluj</a>
     </EditForm>
@@ -118,7 +130,9 @@ else
                 StartsAt = tournament.StartsAt.ToLocalTime().DateTime,
                 MaxTeams = tournament.MaxTeams,
                 MinPlayersPerTeam = tournament.MinPlayersPerTeam,
-                MaxPlayersPerTeam = tournament.MaxPlayersPerTeam
+                MaxPlayersPerTeam = tournament.MaxPlayersPerTeam,
+                HasEntryFee = tournament.EntryFee > 0m,
+                EntryFee = tournament.EntryFee
             };
         }
 
@@ -150,6 +164,12 @@ else
 
         try
         {
+            if (model.HasEntryFee && model.EntryFee <= 0m)
+            {
+                errorMessage = "Podaj kwotę wpisowego większą od zera albo odznacz turniej płatny.";
+                return;
+            }
+
             if (model.MinPlayersPerTeam > model.MaxPlayersPerTeam)
             {
                 errorMessage = "Minimalna liczba zawodników nie może być większa od maksymalnej.";
@@ -159,7 +179,8 @@ else
             // Termin z formularza traktujemy jako czas lokalny i wysyłamy w UTC, zgodnie z kontraktem API.
             var startsAt = new DateTimeOffset(DateTime.SpecifyKind(model.StartsAt, DateTimeKind.Local)).ToUniversalTime();
             var request = new UpdateTournamentRequest(model.Name, model.Discipline, model.Format, startsAt, model.MaxTeams,
-                model.MinPlayersPerTeam, model.MaxPlayersPerTeam);
+                model.MinPlayersPerTeam, model.MaxPlayersPerTeam,
+                model.HasEntryFee ? model.EntryFee : 0m, "PLN");
 
             var result = await TournamentApi.UpdateTournamentAsync(TournamentId, request, accessToken);
             if (result.Tournament is not null)
@@ -199,5 +220,10 @@ else
 
         [Range(1, 50, ErrorMessage = "Maksymalna liczba zawodników musi być z zakresu 1–50.")]
         public int MaxPlayersPerTeam { get; set; } = 30;
+
+        public bool HasEntryFee { get; set; }
+
+        [Range(0.01, 100000, ErrorMessage = "Kwota wpisowego musi być z zakresu 0,01–100000 PLN.")]
+        public decimal EntryFee { get; set; }
     }
 }

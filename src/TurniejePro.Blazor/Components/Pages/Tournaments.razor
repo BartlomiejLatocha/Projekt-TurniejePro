@@ -48,6 +48,7 @@ else
                             <th>System rozgrywek</th>
                             <th>Termin rozpoczęcia</th>
                             <th>Limit drużyn</th>
+                            <th>Wpisowe</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -59,6 +60,16 @@ else
                                 <td>@FormatName(tournament.Format)</td>
                                 <td>@tournament.StartsAt.ToLocalTime().ToString("g")</td>
                                 <td>@tournament.MaxTeams</td>
+                                <td>
+                                    @if (tournament.EntryFee > 0m)
+                                    {
+                                        <span class="badge text-bg-warning">Płatny · @tournament.EntryFee.ToString("0.00") @tournament.EntryFeeCurrency</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge text-bg-success">Bezpłatny</span>
+                                    }
+                                </td>
                                 <td>
                                     <div class="d-flex gap-3 flex-wrap">
                                         <a href="tournaments/@tournament.Id">Szczegóły</a>

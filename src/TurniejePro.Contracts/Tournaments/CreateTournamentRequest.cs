@@ -20,4 +20,6 @@ public sealed record CreateTournamentRequest(
     [Range(2, 128)] int MaxTeams,
     ScoringRulesRequest? ScoringRules = null,
     [Range(1, 50)] int MinPlayersPerTeam = 1,
-    [Range(1, 50)] int MaxPlayersPerTeam = 30);
+    [Range(1, 50)] int MaxPlayersPerTeam = 30,
+    [Range(0, 100000)] decimal EntryFee = 0m,
+    string EntryFeeCurrency = "PLN");

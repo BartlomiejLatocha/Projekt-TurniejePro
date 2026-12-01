@@ -16,7 +16,9 @@ public static class TournamentMappingExtensions
             tournament.MaxTeams,
             tournament.OrganizerId,
             tournament.MinPlayersPerTeam,
-            tournament.MaxPlayersPerTeam);
+            tournament.MaxPlayersPerTeam,
+            tournament.EntryFee,
+            tournament.EntryFeeCurrency);
     }
 
     public static TournamentDetailsResponse ToDetailsResponse(this Tournament tournament)
@@ -38,6 +40,8 @@ public static class TournamentMappingExtensions
                 tournament.ScoringRules.AllowDraws),
             (Contracts.Tournaments.TournamentStatus)tournament.Status,
             tournament.MinPlayersPerTeam,
-            tournament.MaxPlayersPerTeam);
+            tournament.MaxPlayersPerTeam,
+            tournament.EntryFee,
+            tournament.EntryFeeCurrency);
     }
 }

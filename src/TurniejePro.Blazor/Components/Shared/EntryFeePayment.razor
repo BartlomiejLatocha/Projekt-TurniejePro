@@ -1,0 +1,218 @@
+@using Microsoft.JSInterop
+@using TurniejePro.Blazor.Services
+@using TurniejePro.Contracts.Payments
+@implements IAsyncDisposable
+@inject AuthSession Session
+@inject PaymentApiClient PaymentApi
+@inject IJSRuntime JS
+
+@* Opłata wpisowa drużyny: stan płatności i przycisk. Tryb Fake: zwykły przycisk (zamówienie i potwierdzenie od razu).
+   Tryb sandbox/live: przycisk PayPal z JS SDK (paypal.js), który wywołuje CreateOrderAsync i CaptureAsync. *@
+
+@if (Fee <= 0m)
+{
+    <span class="text-muted">—</span>
+}
+else if (isLoading)
+{
+    <span class="text-muted small">Ładowanie...</span>
+}
+else if (state is null)
+{
+    <span class="text-danger small">@(errorMessage ?? "Brak danych o płatności.")</span>
+}
+else if (state.Status == TeamPaymentStatus.Paid)
+{
+    <span class="badge text-bg-success">Opłacone</span>
+}
+else if (state.Status == TeamPaymentStatus.Refunded)
+{
+    <span class="badge text-bg-secondary">Zwrócono</span>
+}
+else
+{
+    <div class="d-flex flex-column gap-1">
+        <span class="small">@Fee.ToString("0.00") PLN</span>
+
+        @if (config?.Mode == "Fake")
+        {
+            <button type="button" class="btn btn-sm btn-primary" disabled="@isBusy" @onclick="PayInTestModeAsync">Zapłać (tryb testowy)</button>
+        }
+        else if (config?.ClientId is not null)
+        {
+            <div id="@ContainerId"></div>
+        }
+        else
+        {
+            <span class="text-danger small">Płatności są niedostępne.</span>
+        }
+
+        @if (errorMessage is not null)
+        {
+            <span class="text-danger small">@errorMessage</span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid TeamId { get; set; }
+
+    [Parameter]
+    public decimal Fee { get; set; }
+
+    private TeamPaymentResponse? state;
+    private PaymentConfigResponse? config;
+    private string? errorMessage;
+    private bool isLoading = true;
+    private bool isBusy;
+    private bool sdkRequested;
+    private DotNetObjectReference<EntryFeePayment>? dotNetRef;
+
+    private string ContainerId => $"paypal-{TeamId:N}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.Changed += OnSessionChanged;
+        config = await PaymentApi.GetConfigAsync();
+        await LoadStateAsync();
+    }
+
+    // Sesja może przyjść po odświeżeniu strony już po pierwszym renderze, więc stan wczytujemy także po jej zmianie.
+    private void OnSessionChanged() => InvokeAsync(async () =>
+    {
+        await LoadStateAsync();
+        StateHasChanged();
+    });
+
+    private async Task LoadStateAsync()
+    {
+        isLoading = true;
+
+        if (Fee <= 0m)
+        {
+            isLoading = false;
+            return;
+        }
+
+        var accessToken = Session.Current?.AccessToken;
+        if (accessToken is null)
+        {
+            state = null;
+            errorMessage = "Zaloguj się, aby zobaczyć płatność.";
+            isLoading = false;
+            return;
+        }
+
+        var result = await PaymentApi.GetStateAsync(TeamId, accessToken);
+        state = result.Value;
+        errorMessage = result.ErrorMessage;
+        isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Przycisk PayPal wczytujemy raz, gdy płatność jest wymagana i nie wykonano jej jeszcze w tej sesji.
+        if (sdkRequested || config?.ClientId is not { } clientId || config.Mode == "Fake" || state?.Status != TeamPaymentStatus.Unpaid)
+        {
+            return;
+        }
+
+        sdkRequested = true;
+        dotNetRef ??= DotNetObjectReference.Create(this);
+
+        try
+        {
+            await JS.InvokeVoidAsync("tpPayPal.loadSdk", clientId, "PLN");
+            await JS.InvokeVoidAsync("tpPayPal.render", ContainerId, dotNetRef);
+        }
+        catch (JSException)
+        {
+            errorMessage = "Nie udało się wczytać przycisku PayPal.";
+            StateHasChanged();
+        }
+    }
+
+    // Tryb Fake: zamówienie i potwierdzenie od razu, bez okienka PayPal.
+    private async Task PayInTestModeAsync()
+    {
+        var accessToken = Session.Current?.AccessToken;
+        if (accessToken is null)
+        {
+            errorMessage = "Sesja wygasła. Zaloguj się ponownie.";
+            return;
+        }
+
+        isBusy = true;
+        errorMessage = null;
+
+        try
+        {
+            var order = await PaymentApi.CreateOrderAsync(TeamId, accessToken);
+            if (order.Value is null)
+            {
+                errorMessage = order.ErrorMessage;
+                return;
+            }
+
+            var captured = await PaymentApi.CaptureAsync(TeamId, order.Value.OrderId, accessToken);
+            if (captured.Value is { } paid)
+            {
+                state = paid;
+            }
+            else
+            {
+                errorMessage = captured.ErrorMessage;
+            }
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    // Wywoływane z paypal.js: PayPal pyta o identyfikator zamówienia, serwer je tworzy.
+    [JSInvokable]
+    public async Task<string> CreateOrderAsync()
+    {
+        var accessToken = Session.Current?.AccessToken
+            ?? throw new InvalidOperationException("Sesja wygasła. Zaloguj się ponownie.");
+
+        var order = await PaymentApi.CreateOrderAsync(TeamId, accessToken);
+        return order.Value?.OrderId
+            ?? throw new InvalidOperationException(order.ErrorMessage ?? "Nie udało się utworzyć zamówienia.");
+    }
+
+    // Wywoływane z paypal.js po zatwierdzeniu w okienku PayPal: serwer pobiera pieniądze i sprawdza je w PayPalu.
+    [JSInvokable]
+    public async Task CaptureAsync(string orderId)
+    {
+        var accessToken = Session.Current?.AccessToken;
+        if (accessToken is null)
+        {
+            errorMessage = "Sesja wygasła. Zaloguj się ponownie.";
+            StateHasChanged();
+            return;
+        }
+
+        var captured = await PaymentApi.CaptureAsync(TeamId, orderId, accessToken);
+        if (captured.Value is { } paid)
+        {
+            state = paid;
+            errorMessage = null;
+        }
+        else
+        {
+            errorMessage = captured.ErrorMessage;
+        }
+
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.Changed -= OnSessionChanged;
+        dotNetRef?.Dispose();
+        await ValueTask.CompletedTask;
+    }
+}

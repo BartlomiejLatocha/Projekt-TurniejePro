@@ -89,6 +89,18 @@ else
             </div>
         </div>
 
+        <div class="form-check mb-2">
+            <InputCheckbox id="tournament-has-fee" class="form-check-input" @bind-Value="model.HasEntryFee" />
+            <label class="form-check-label" for="tournament-has-fee">Turniej płatny (opłata wpisowa za zgłoszenie)</label>
+        </div>
+
+        <div class="mb-4">
+            <label class="form-label" for="tournament-fee">Kwota wpisowego (PLN)</label>
+            <InputNumber id="tournament-fee" class="form-control" @bind-Value="model.EntryFee" disabled="@(!model.HasEntryFee)" />
+            <div class="form-text">Drużyna płaci wpisowe przy zgłoszeniu przez PayPal. Odznacz, jeśli turniej jest bezpłatny.</div>
+            <ValidationMessage For="() => model.EntryFee" class="text-danger" />
+        </div>
+
         <h2 class="h5 mt-4">Punktacja</h2>
         <p class="text-muted small">Wartości domyślne pochodzą z wybranej dyscypliny. Możesz je zmienić.</p>
 
@@ -164,6 +176,12 @@ else
 
         try
         {
+            if (model.HasEntryFee && model.EntryFee <= 0m)
+            {
+                errorMessage = "Podaj kwotę wpisowego większą od zera albo odznacz turniej płatny.";
+                return;
+            }
+
             if (model.MinPlayersPerTeam > model.MaxPlayersPerTeam)
             {
                 errorMessage = "Minimalna liczba zawodników nie może być większa od maksymalnej.";
@@ -174,7 +192,8 @@ else
             var startsAt = new DateTimeOffset(DateTime.SpecifyKind(model.StartsAt, DateTimeKind.Local)).ToUniversalTime();
             var scoring = new ScoringRulesRequest(model.PointsForWin, model.PointsForDraw, model.PointsForLoss, model.AllowDraws);
             var request = new CreateTournamentRequest(model.Name, model.Discipline, model.Format, startsAt, model.MaxTeams, scoring,
-                model.MinPlayersPerTeam, model.MaxPlayersPerTeam);
+                model.MinPlayersPerTeam, model.MaxPlayersPerTeam,
+                model.HasEntryFee ? model.EntryFee : 0m, "PLN");
 
             var result = await TournamentApi.CreateTournamentAsync(request, accessToken);
             if (result.Tournament is { } tournament)
@@ -269,6 +288,11 @@ else
 
         [Range(1, 50, ErrorMessage = "Maksymalna liczba zawodników musi być z zakresu 1–50.")]
         public int MaxPlayersPerTeam { get; set; } = 30;
+
+        public bool HasEntryFee { get; set; }
+
+        [Range(0.01, 100000, ErrorMessage = "Kwota wpisowego musi być z zakresu 0,01–100000 PLN.")]
+        public decimal EntryFee { get; set; }
 
         [Range(0, 99, ErrorMessage = "Punkty muszą być z zakresu 0–99.")]
         public int PointsForWin { get; set; }
