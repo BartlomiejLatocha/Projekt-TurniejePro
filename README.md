@@ -139,6 +139,7 @@ Szczegóły: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Wdrożenie: instrukcja zostanie dodana w ramach zadania FE-10.2
 - Kontrakty API: [docs/api-contracts.md](docs/api-contracts.md).
 - Opłata wpisowa i PayPal (sandbox, testowanie bez prawdziwych pieniędzy): [docs/payments.md](docs/payments.md).
+- Powiadomienia o wynikach na żywo (SignalR, kontrakt dla klienta Blazor): [docs/realtime.md](docs/realtime.md).
 
 ## Dokumentacja API (Swagger / OpenAPI)
 
