@@ -60,6 +60,7 @@ Legenda: **tak** (dozwolone), **nie** (zabronione). „Zalogowany” oznacza dow
 |---|---|---|---|---|---|---|
 | Rejestracja i logowanie | brak (`AllowAnonymous`) | tak | tak | tak | tak | tak |
 | Podgląd turniejów, drużyn, terminarza, tabeli i drabinki | brak (`AllowAnonymous`) | tak | tak | tak | tak | tak |
+| Powiadomienia o wynikach na żywo (hub SignalR, tylko odbiór) | brak (`AllowAnonymous`) | tak | tak | tak | tak | tak |
 | Eksport wyników (PDF/CSV) | brak (`AllowAnonymous`) | tak | tak | tak | tak | tak |
 | Statystyki i ranking drużyn | brak (`AllowAnonymous`) | tak | tak | tak | tak | tak |
 | Utworzenie turnieju | `CreateTournament` | nie | tak | tak | tak | tak |
@@ -107,6 +108,7 @@ Endpointy z `[AllowAnonymous]` (lub `.AllowAnonymous()`):
 - `POST /api/v1/auth/register` i `POST /api/v1/auth/login`,
 - `GET /api/v1/health`,
 - `/openapi/v1.json` (`MapOpenApi().AllowAnonymous()`),
+- hub SignalR `/hubs/tournaments` (`[AllowAnonymous]` na `TournamentHub`; klient tylko słucha, wyniki zapisuje się przez REST),
 - wszystkie endpointy podglądu (`GET`): turnieje, drużyny, terminarz, tabela, a w przyszłości eksport i statystyki.
 
 ## Endpointy i polityki
@@ -130,6 +132,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | `PUT /api/v1/tournaments/{id}/matches/{matchId}/result` | `EnterResults` |
 | `PUT /api/v1/tournaments/{id}/rounds/{round}/date` | `ManageTournament` |
 | `GET /api/v1/tournaments/{id}/standings` | `AllowAnonymous` |
+| hub `/hubs/tournaments` (`JoinTournament`, `LeaveTournament`, zdarzenie `MatchResultUpdated`) | `AllowAnonymous` (docs/realtime.md) |
 | `GET /api/v1/tournaments/{id}/export/{csv|pdf}` | `AllowAnonymous` |
 | `GET /api/v1/payments/config` | `AllowAnonymous` (zwraca tylko tryb, publiczny `ClientId` i walutę) |
 | `POST /api/v1/teams/{id}/payment/order`, `POST /api/v1/teams/{id}/payment/capture` | `PayEntryFee` (tylko kapitan drużyny) |

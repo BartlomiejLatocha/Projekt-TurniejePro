@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using TurniejePro.Api.Auth;
 using TurniejePro.Api.Mapping;
+using TurniejePro.Api.Realtime;
 using TurniejePro.Contracts.Matches;
 using TurniejePro.Domain.Repositories;
 using TurniejePro.Domain.Scheduling;
@@ -15,20 +16,24 @@ public class MatchesController : ControllerBase
     private readonly MatchResultService _matchResultService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuthorizationService _authorizationService;
+    private readonly IMatchResultNotifier _notifier;
 
     public MatchesController(
         MatchResultService matchResultService,
         IUnitOfWork unitOfWork,
-        IAuthorizationService authorizationService)
+        IAuthorizationService authorizationService,
+        IMatchResultNotifier notifier)
     {
         _matchResultService = matchResultService;
         _unitOfWork = unitOfWork;
         _authorizationService = authorizationService;
+        _notifier = notifier;
     }
 
     /// <summary>
     /// Wprowadza lub aktualizuje wynik meczu w turnieju. Tylko organizator turnieju lub administrator.
     /// Błędy domenowe (brak meczu, remis w pucharze, konflikt z następną rundą) obsługuje globalny handler wyjątków.
+    /// Po zapisie wysyła zdarzenie MatchResultUpdated do klientów hubu /hubs/tournaments zapisanych na ten turniej.
     /// </summary>
     [HttpPut("{matchId:guid}/result")]
     [Authorize] // tylko zalogowani; organizatora turnieju sprawdza polityka EnterResults po wczytaniu turnieju
@@ -66,6 +71,11 @@ public class MatchesController : ControllerBase
             request.AwayScore,
             cancellationToken);
 
-        return Ok(updatedMatch.ToResponse());
+        var response = updatedMatch.ToResponse();
+
+        // Wynik jest już zapisany: widzowie turnieju dostają go na żywo przez SignalR (KAN-324)
+        await _notifier.MatchResultSavedAsync(tournamentId, response, cancellationToken);
+
+        return Ok(response);
     }
 }

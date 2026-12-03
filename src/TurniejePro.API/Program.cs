@@ -2,6 +2,7 @@ using TurniejePro.Api.Auth;
 using TurniejePro.Api.Errors;
 using TurniejePro.Api.Exports;
 using TurniejePro.Api.Payments;
+using TurniejePro.Api.Realtime;
 using TurniejePro.Api.Startup;
 using TurniejePro.Data;
 using TurniejePro.Domain.Scheduling;
@@ -19,6 +20,7 @@ builder.Services.AddSingleton(TimeProvider.System); // data w nazwie pobieranego
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddApiErrorHandling();
 builder.Services.AddPayPal(builder.Configuration); // tryb Fake (domyślny) albo Sandbox; produkcyjny PayPal zablokowany
+builder.Services.AddRealtime(); // SignalR: powiadomienia o wynikach na żywo (docs/realtime.md)
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi(options =>
@@ -53,6 +55,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapRealtime(); // hub /hubs/tournaments, dostępny bez logowania
 
 app.Run();
 
