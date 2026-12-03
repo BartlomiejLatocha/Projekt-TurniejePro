@@ -13,29 +13,44 @@ Aplikacja webowa do organizacji turniejów sportowych: tworzenie turniejów, zg�
 - Zgłaszanie drużyn i zawodników, akceptacja zgłoszeń przez organizatora
 - Generowanie terminarza: round-robin (liga) i drabinka pucharowa
 - Wyniki meczów, tabela ligowa, awans w pucharze
+- Daty rund ustawiane przy generowaniu terminarza i widoczne w widokach
 - Eksport wyników do PDF/CSV
-- Planowane (opcjonalnie): powiadomienia w czasie rzeczywistym (SignalR), statystyki drużyn, tokeny dla kibiców
+- Opłata wpisowa przez PayPal (sandbox): kapitan płaci przy zgłoszeniu, organizator akceptuje tylko opłacone zgłoszenia, a odrzucenie zwraca pieniądze. Szczegóły: [docs/payments.md](docs/payments.md)
+- Widoki „Moje turnieje” i „Moje drużyny” dla zalogowanego użytkownika
+- Powiadomienia o wynikach w czasie rzeczywistym (SignalR): hub w API gotowy, odświeżanie widoków w Blazorze w przygotowaniu. Szczegóły: [docs/realtime.md](docs/realtime.md)
+- Planowane (opcjonalnie): statystyki i ranking drużyn, tokeny dla kibiców
 
 ## Technologie
 
 - .NET 10 / C#
 - ASP.NET Core Web API (dokumentacja: Swagger/OpenAPI)
-- Blazor (wariant: `TODO`)
-- Entity Framework Core, ASP.NET Core Identity
-- Baza danych: `TODO`
+- Blazor Server (Blazor Web App z interaktywnym renderowaniem po stronie serwera, `InteractiveServer`)
+- Entity Framework Core, ASP.NET Core Identity, uwierzytelnianie JWT
+- Baza danych: SQLite (plik `turniejepro.db` w katalogu projektu API, tworzony automatycznie przy starcie)
+- SignalR (powiadomienia na żywo), PayPal REST API w trybie sandbox (płatności), QuestPDF (eksport PDF)
 - xUnit (testy), coverlet + ReportGenerator (pokrycie kodu), GitHub Actions (CI)
 
 ## Struktura repozytorium
 
 ```
 Projekt-TurniejePro/           
-├── docs/                      
-│   ├── api-contracts.md       # konwencje i katalog kontraktów
+├── docs/                      # dokumentacja ustaleń zespołu
+│   ├── api-contracts.md       # konwencje i katalog kontraktów API
+│   ├── authorization.md       # role, polityki i uprawnienia endpointów
+│   ├── erd.md                 # diagram encji bazy danych
+│   ├── scheduling.md          # terminarz i wyniki
+│   ├── bracket.md             # drabinka pucharowa
+│   ├── standings.md           # tabela ligowa
+│   ├── export-csv.md          # eksport do CSV
+│   ├── export-pdf.md          # eksport do PDF
+│   ├── export-pdf-choice.md   # wybór biblioteki PDF
+│   ├── payments.md            # opłata wpisowa przez PayPal
+│   └── realtime.md            # powiadomienia na żywo (SignalR)
 ├── src/
 │   ├── TurniejePro.Domain/    # encje i logika domenowa
 │   ├── TurniejePro.Data/      # EF Core, migracje, repozytoria
 │   ├── TurniejePro.Contracts/ # wspólne DTO (API i Blazor)
-│   ├── TurniejePro.Api/       # REST API
+│   ├── TurniejePro.API/       # REST API i hub SignalR
 │   └── TurniejePro.Blazor/    # interfejs użytkownika
 ├── tests/
 │   └── TurniejePro.Tests/     # testy jednostkowe i integracyjne
@@ -64,40 +79,44 @@ Projekt-TurniejePro/
 ### Kroki
 
 ```bash
-git clone https://github.com/<organizacja-lub-konto>/Projekt-TurniejePro.git
+git clone https://github.com/BartlomiejLatocha/Projekt-TurniejePro.git
 cd Projekt-TurniejePro
 dotnet restore
 dotnet build
 dotnet test
 ```
 
-Uruchomienie API:
+Przed pierwszym uruchomieniem ustaw klucz JWT (patrz [Konfiguracja](#konfiguracja-user-secrets)). Potem uruchom API i interfejs, każde w osobnym terminalu:
 
 ```bash
-dotnet run --project src/TurniejePro.Api
+dotnet run --project src/TurniejePro.API --launch-profile https
+dotnet run --project src/TurniejePro.Blazor --launch-profile https
 ```
 
-Uruchomienie interfejsu:
+| Co | Adres |
+|---|---|
+| Interfejs (Blazor) | `https://localhost:7131` |
+| API | `https://localhost:7081` |
+| Swagger UI | `https://localhost:7081/swagger` |
+| Hub SignalR | `https://localhost:7081/hubs/tournaments` |
+
+Interfejs łączy się z API pod adresem z `Api:BaseUrl` w `src/TurniejePro.Blazor/appsettings.json`.
+
+### Konfiguracja (User Secrets)
+
+Sekretów (klucze, hasła) nie przechowujemy w repozytorium. Lokalnie używamy User Secrets projektu API.
+
+| Ustawienie | Wymagane | Do czego |
+|---|---|---|
+| `Jwt:Key` | tak | podpisywanie tokenów logowania (min. 32 znaki) |
+| `DevSeed:OrganizerPassword` | nie | konto testowego organizatora w Development (niżej) |
+| `PayPal:ClientId`, `PayPal:Secret`, `PayPal:Mode` | nie | płatności w sandboxie PayPal; bez nich działa tryb `Fake` (bez PayPala), instrukcja: [docs/payments.md](docs/payments.md#jak-przygotować-sandbox-jedna-osoba-w-zespole) |
 
 ```bash
-dotnet run --project src/TurniejePro.Blazor
+dotnet user-secrets set "Jwt:Key" "<twój-losowy-klucz-min-32-znaki>" --project src/TurniejePro.API
 ```
 
-### Konfiguracja
-
-Sekretów (connection string, klucze) nie przechowujemy w repozytorium. Lokalnie używamy User Secrets:
-
-```bash
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<twój connection string>" --project src/TurniejePro.Api
-```
-
-## Konfiguracja lokalna (User Secrets)
-Aplikacja do poprawnego działania uwierzytelniania JWT wymaga ustawienia tajnego klucza w User Secrets projektu API. 
-Przed pierwszym uruchomieniem wykonaj w terminalu:
-
-```bash
-dotnet user-secrets set "Jwt:Key" "<twój-losowy-klucz-min-32-znaki>" --project src/TurniejePro.Api
-```
+Baza SQLite nie wymaga konfiguracji. Domyślny connection string (`Data Source=turniejepro.db`) jest w `src/TurniejePro.API/appsettings.json`.
 
 ### Baza danych i konto testowe
 
@@ -106,7 +125,7 @@ Przy każdym starcie API (w każdym środowisku) stosuje migracje bazy i tworzy 
 W środowisku **Development** API może dodatkowo utworzyć konto testowego organizatora. Adres e-mail jest w `appsettings.Development.json` (`organizer@example.com`), a hasło ustawiasz w User Secrets:
 
 ```bash
-dotnet user-secrets set "DevSeed:OrganizerPassword" "<hasło-min-6-znaków-z-cyfrą>" --project src/TurniejePro.Api
+dotnet user-secrets set "DevSeed:OrganizerPassword" "<hasło-min-6-znaków-z-cyfrą>" --project src/TurniejePro.API
 ```
 
 Bez tego hasła konto nie powstaje, a w logach pojawia się ostrzeżenie. Poza środowiskiem Development konto testowe nigdy nie jest tworzone.
@@ -127,16 +146,19 @@ Szczegóły: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Osoba | Rola |
 |---|---|
-| Radosław Kawa | `TODO` |
-| Paweł Szczypior | `TODO` |
-| Adam Bednarski | `TODO` |
-| Bartłomiej Latocha | `TODO` |
+| Radosław Kawa | Backend i API: struktura solution, CI, Swagger, logowanie JWT i polityki autoryzacji, obsługa błędów, endpointy wyników, terminarza i „Moich” widoków, eksport, płatności PayPal, powiadomienia SignalR |
+| Paweł Szczypior | Część backendu i testy: algorytmy terminarza (liga, drabinka, awans), tabela i punktacja, generatory CSV i PDF, testy jednostkowe i integracyjne |
+| Adam Bednarski | Baza danych: model danych (turnieje, drużyny, zawodnicy, płatności), EF Core, Identity i role, migracje, diagram ERD |
+| Bartłomiej Latocha | Frontend (Blazor): widoki i formularze turniejów, drużyn, terminarza, tabeli i drabinki, panel organizatora, przycisk PayPal |
 
 ## Dokumentacja
 
-- Backlog i zadania: Jira (`TODO: link`)
+- Backlog i zadania: [Jira, projekt KAN](https://radkaw3.atlassian.net/jira/software/projects/KAN/list)
 - API: [Swagger / OpenAPI](#dokumentacja-api-swagger--openapi) (po lokalnym uruchomieniu API)
-- Wdrożenie: instrukcja zostanie dodana w ramach zadania FE-10.2
+- Autoryzacja i role: [docs/authorization.md](docs/authorization.md).
+- Model danych: [docs/erd.md](docs/erd.md).
+- Terminarz, drabinka i tabela: [docs/scheduling.md](docs/scheduling.md), [docs/bracket.md](docs/bracket.md), [docs/standings.md](docs/standings.md).
+- Eksport: [docs/export-csv.md](docs/export-csv.md), [docs/export-pdf.md](docs/export-pdf.md).
 - Kontrakty API: [docs/api-contracts.md](docs/api-contracts.md).
 - Opłata wpisowa i PayPal (sandbox, testowanie bez prawdziwych pieniędzy): [docs/payments.md](docs/payments.md).
 - Powiadomienia o wynikach na żywo (SignalR, kontrakt dla klienta Blazor): [docs/realtime.md](docs/realtime.md).
@@ -150,10 +172,10 @@ API ma interaktywną dokumentację i maszynowo czytelną specyfikację. Obie są
 1. Uruchom API: F5 w Visual Studio (projekt startowy `TurniejePro.Api`, profil `https`) albo w terminalu:
 
    ```bash
-   dotnet run --project src/TurniejePro.Api
+   dotnet run --project src/TurniejePro.API --launch-profile https
    ```
 
-2. Port odczytasz z konsoli (linia `Now listening on: https://localhost:XXXX`) lub z `src/TurniejePro.Api/Properties/launchSettings.json`.
+2. Profil `https` używa portu 7081. Inny port odczytasz z konsoli (linia `Now listening on: https://localhost:XXXX`) lub z `src/TurniejePro.API/Properties/launchSettings.json`.
 3. Otwórz w przeglądarce:
 
 | Co | Adres |
@@ -176,8 +198,3 @@ curl -k https://localhost:<port>/openapi/v1.json -o openapi.json
 ```
 
 Opcja `-k` pomija weryfikację certyfikatu deweloperskiego. Plik możesz też zapisać z przeglądarki (Ctrl+S na stronie `/openapi/v1.json`).
-
-## Licencja
-
-`TODO`
-
