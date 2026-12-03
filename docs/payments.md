@@ -310,13 +310,30 @@ Organizator widzi w panelu turnieju (i w skrócie w „Moich turniejach”), ile
 
 | Pole | Znaczenie |
 |---|---|
-| `EntryFee` | opłata za zgłoszenie |
-| `PaidTeams` | liczba drużyn z płatnością `Completed` (aktualnie opłaconych) |
-| `UnpaidTeams` | zgłoszenia oczekujące bez płatności |
-| `RefundedTeams` | zgłoszenia ze zwrotem |
-| `CollectedAmount` | suma aktualnie opłaconych wpłat (bez zwróconych) |
-| `RefundedAmount` | suma zwrotów |
+| `EntryFee` | aktualna opłata za zgłoszenie w złotych (`0` w bezpłatnym turnieju) |
+| `PaidTeams` | drużyny z płatnością `Completed` (aktualnie opłacone), oczekujące i zaakceptowane |
+| `UnpaidTeams` | zgłoszenia oczekujące lub zaakceptowane bez potwierdzonej płatności; odrzucone bez wpłaty się nie liczą |
+| `RefundedTeams` | zgłoszenia odrzucone, którym zwrócono wpłatę (status `Refunded` drużyny) |
+| `CollectedAmount` | suma wpłat `Completed`, czyli pieniądze należne organizatorowi (zwrócone się nie liczą) |
+| `RefundedAmount` | suma wpłat `Refunded` |
 | `Currency` | `PLN` |
+
+### Stan wdrożenia: endpoint podsumowania
+
+- Endpoint: `TournamentPaymentsController`, polityka `ManageTournament` (organizator turnieju i administrator). Kapitan i inni zalogowani dostają `403`, niezalogowany `401`, nieznany turniej `404`.
+- Liczenie: `TournamentPaymentSummary.For` w domenie. Liczby drużyn wynikają ze stanu opłaty każdej drużyny (ten sam `TeamPaymentState`, który widać w kolumnie „Wpisowe”), a kwoty z samych płatności.
+- Zebrana kwota to faktycznie zapłacone pieniądze, nie liczba drużyn razy opłata. Gdy administrator zmieni opłatę po wpłatach, `EntryFee` pokazuje nową opłatę, a `CollectedAmount` dalej starą sumę wpłat.
+- Zamówienia porzucone (`Created`) i nieudane (`Failed`) nie są pieniędzmi i się nie liczą.
+- Przywrócone zgłoszenie po zwrocie jest znowu `UnpaidTeams`, a jego zwrot zostaje w `RefundedAmount`. Po ponownej zapłacie drużyna liczy się raz jako `PaidTeams`, a obie kwoty są w sumach.
+- Bezpłatny turniej zwraca `200` z zerami, więc UI może pokazać kartę tylko wtedy, gdy `EntryFee > 0`.
+- Przykład: opłata 50 zł, jedna drużyna opłacona, jedna czeka na zapłatę, jedna odrzucona ze zwrotem, jedna odrzucona bez wpłaty:
+
+  ```json
+  { "entryFee": 50.0, "paidTeams": 1, "unpaidTeams": 1, "refundedTeams": 1,
+    "collectedAmount": 50.0, "refundedAmount": 50.0, "currency": "PLN" }
+  ```
+
+- Testy: `TournamentPaymentSummaryTests` (domena, wszystkie kombinacje stanów) i `PaymentSummaryIntegrationTests` (zamówienia, pobrania i zwroty przez API w trybie `Fake`, uprawnienia, JSON).
 
 ## Model rozliczeń i uwaga prawna
 

@@ -136,6 +136,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | `GET /api/v1/tournaments/{id}/export/{csv|pdf}` | `AllowAnonymous` |
 | `GET /api/v1/payments/config` | `AllowAnonymous` (zwraca tylko tryb, publiczny `ClientId` i walutę) |
 | `POST /api/v1/teams/{id}/payment/order`, `POST /api/v1/teams/{id}/payment/capture` | `PayEntryFee` (tylko kapitan drużyny) |
+| `GET /api/v1/tournaments/{id}/payments/summary` | `ManageTournament` (organizator turnieju, admin) |
 | `GET /api/v1/teams/{id}/payment` | `PayEntryFee` albo `ManageTournament` (kapitan, organizator turnieju, admin) |
 
 ## Jak zabezpieczyć nowy endpoint
