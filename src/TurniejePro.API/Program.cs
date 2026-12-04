@@ -6,6 +6,7 @@ using TurniejePro.Api.Realtime;
 using TurniejePro.Api.Startup;
 using TurniejePro.Data;
 using TurniejePro.Domain.Scheduling;
+using TurniejePro.Domain.Statistics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +15,7 @@ builder.Services.AddDataServices(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddScoped<ScheduleService>();
 builder.Services.AddScoped<MatchResultService>();
+builder.Services.AddScoped<TeamStatisticsService>();
 builder.Services.AddScoped<TournamentExportQuery>();
 builder.Services.AddSingleton(TimeProvider.System); // data w nazwie pobieranego pliku; testy mogą podstawić własny zegar
 

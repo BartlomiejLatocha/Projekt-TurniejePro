@@ -92,7 +92,8 @@ public static class StandingsCalculator
         return rows;
     }
 
-    private static MatchResult? ToResult(Match match) =>
+    /// <summary>Wynik meczu, który liczy się do tabeli i statystyk, albo null. Ten sam filtr stosują statystyki (KAN-328).</summary>
+    internal static MatchResult? ToResult(Match match) =>
         match is { Status: MatchStatus.Finished, HomeScore: { } homeScore, AwayScore: { } awayScore, HomeTeamId: { } homeTeamId, AwayTeamId: { } awayTeamId }
         && homeTeamId != awayTeamId
             ? new MatchResult(homeTeamId, awayTeamId, homeScore, awayScore)
@@ -123,7 +124,7 @@ public static class StandingsCalculator
             ? scoringRules.PointsForWin
             : goalsFor == goalsAgainst ? scoringRules.PointsForDraw : scoringRules.PointsForLoss;
 
-    private sealed record MatchResult(Guid HomeTeamId, Guid AwayTeamId, int HomeScore, int AwayScore);
+    internal sealed record MatchResult(Guid HomeTeamId, Guid AwayTeamId, int HomeScore, int AwayScore);
 
     private sealed class Tally(ScoringRules scoringRules)
     {
