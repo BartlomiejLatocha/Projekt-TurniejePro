@@ -41,6 +41,7 @@ Projekt-TurniejePro/
 │   ├── scheduling.md          # terminarz i wyniki
 │   ├── bracket.md             # drabinka pucharowa
 │   ├── standings.md           # tabela ligowa
+│   ├── statistics.md          # statystyki drużyn (definicje metryk)
 │   ├── export-csv.md          # eksport do CSV
 │   ├── export-pdf.md          # eksport do PDF
 │   ├── export-pdf-choice.md   # wybór biblioteki PDF
@@ -158,6 +159,7 @@ Szczegóły: [CONTRIBUTING.md](CONTRIBUTING.md).
 - Autoryzacja i role: [docs/authorization.md](docs/authorization.md).
 - Model danych: [docs/erd.md](docs/erd.md).
 - Terminarz, drabinka i tabela: [docs/scheduling.md](docs/scheduling.md), [docs/bracket.md](docs/bracket.md), [docs/standings.md](docs/standings.md).
+- Statystyki drużyn (definicje metryk): [docs/statistics.md](docs/statistics.md).
 - Eksport: [docs/export-csv.md](docs/export-csv.md), [docs/export-pdf.md](docs/export-pdf.md).
 - Kontrakty API: [docs/api-contracts.md](docs/api-contracts.md).
 - Opłata wpisowa i PayPal (sandbox, testowanie bez prawdziwych pieniędzy): [docs/payments.md](docs/payments.md).
