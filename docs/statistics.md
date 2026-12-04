@@ -73,6 +73,21 @@ Liga, punktacja domyślna (3 / 1 / 0). Rozegrane: runda 1 Orły–Sokoły 3:1, r
 | Sokoły | 2 | 1 | 0 | 1 | 3:3 | 0 | 3 | 50,0% | 1,50 | 1,50 | 1 | 0 | P, W |
 | Wilki | 2 | 0 | 1 | 1 | 0:2 | −2 | 1 | 0,0% | 0,00 | 1,00 | 1 | 2 | R, P |
 
+## Jak z tego skorzystać (KAN-329, KAN-330)
+
+Liczenie jest w serwisie z KAN-328, zarejestrowanym w kontenerze API:
+
+```csharp
+IReadOnlyList<TeamStatistics> statistics = await teamStatisticsService.GetForTournamentAsync(tournamentId, cancellationToken);
+```
+
+- Wpisy są już w [domyślnej kolejności](#domyślna-kolejność-drużyn). Każdy ma `TeamId`, `TeamName` i pola z tabeli [metryk](#metryki).
+- Nieznany turniej to `NotFoundException`, którą obsługa błędów API zamienia na `404`. Turniej bez zaakceptowanych drużyn daje pustą listę.
+- `WinPercentage`, `AverageGoalsFor` i `AverageGoalsAgainst` to `double?`.
+- `Form` to lista `MatchOutcome` (`Win`, `Draw`, `Loss`).
+
+Kształt odpowiedzi (DTO), adres i uprawnienia endpointu ustala KAN-329.
+
 ## Poza zakresem
 
 - ranking przez wiele turniejów,
