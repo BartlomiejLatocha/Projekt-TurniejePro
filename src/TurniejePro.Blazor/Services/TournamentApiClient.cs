@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using TurniejePro.Contracts.Common;
 using TurniejePro.Contracts.Matches;
 using TurniejePro.Contracts.Standings;
+using TurniejePro.Contracts.Statistics;
 using TurniejePro.Contracts.Tournaments;
 
 namespace TurniejePro.Blazor.Services;
@@ -210,6 +211,25 @@ public sealed class TournamentApiClient(HttpClient http)
     /// <summary>
     /// Zwraca terminarz turnieju (publiczny endpoint). Przy błędzie zwraca komunikat z API albo informację o połączeniu.
     /// </summary>
+    /// <summary>
+    /// Statystyki drużyn turnieju (publiczny endpoint, KAN-329). Przy błędzie zwraca komunikat.
+    /// </summary>
+    public async Task<StatisticsLoadResult> GetStatisticsAsync(Guid tournamentId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var statistics = await http.GetFromJsonAsync<List<TeamStatisticsResponse>>(
+                $"api/v1/tournaments/{tournamentId}/statistics", cancellationToken);
+            return statistics is null
+                ? new StatisticsLoadResult(null, "Serwer zwrócił pustą odpowiedź.")
+                : new StatisticsLoadResult(statistics, null);
+        }
+        catch (HttpRequestException)
+        {
+            return new StatisticsLoadResult(null, "Nie udało się pobrać statystyk z serwera API.");
+        }
+    }
+
     public async Task<ScheduleLoadResult> GetScheduleAsync(Guid tournamentId, CancellationToken cancellationToken = default)
     {
         try
@@ -339,6 +359,8 @@ public sealed record ScheduleLoadResult(ScheduleResponse? Schedule, string? Erro
 /// Wynik pobrania tabeli ligowej: tabela albo komunikat dla użytkownika.
 /// </summary>
 public sealed record RoundDateResult(ScheduleRoundResponse? Round, string? ErrorMessage);
+
+public sealed record StatisticsLoadResult(IReadOnlyList<TeamStatisticsResponse>? Statistics, string? ErrorMessage);
 
 public sealed record StandingsLoadResult(StandingsResponse? Standings, string? ErrorMessage)
 {
