@@ -165,6 +165,10 @@ else
         case TournamentTab.Bracket:
             <TournamentBracket TournamentId="TournamentId" />
             break;
+
+        case TournamentTab.Statistics:
+            <TournamentStatisticsTable TournamentId="TournamentId" />
+            break;
     }
     </div>
 }
@@ -179,7 +183,8 @@ else
         Teams,
         Schedule,
         Standings,
-        Bracket
+        Bracket,
+        Statistics
     }
 
     private enum ManagementAction
@@ -300,6 +305,8 @@ else
                 tabs.Add(TournamentTab.Bracket);
             }
 
+            tabs.Add(TournamentTab.Statistics);
+
             return tabs;
         }
     }
@@ -325,6 +332,7 @@ else
         TournamentTab.Schedule => "Terminarz",
         TournamentTab.Standings => tournament?.Format == TournamentFormat.GroupsAndCup ? "Tabela grup" : "Tabela",
         TournamentTab.Bracket => "Drabinka",
+        TournamentTab.Statistics => "Statystyki",
         _ => tab.ToString()
     };
 

@@ -1,0 +1,217 @@
+@using TurniejePro.Contracts.Statistics
+@using TurniejePro.Blazor.Services
+@implements IAsyncDisposable
+@inject TournamentApiClient TournamentApi
+@inject TournamentRealtimeClient Realtime
+
+@* Statystyki drużyn (KAN-330): tabela z sortowaniem po kliknięciu nagłówka. Dane z GET .../statistics,
+   odświeżane po zapisie wyniku w turnieju. Brak wartości (np. procent bez meczów) zawsze ląduje na końcu. *@
+
+@if (isLoading)
+{
+    <p><em>Ładowanie statystyk...</em></p>
+}
+else if (errorMessage is not null)
+{
+    <div class="alert alert-warning" role="status">@errorMessage</div>
+}
+else if (statistics is null || statistics.Count == 0)
+{
+    <p class="text-muted">Brak zaakceptowanych drużyn.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    @foreach (var column in Columns)
+                    {
+                        <th class="@(column.Numeric ? "text-center" : "")" aria-sort="@AriaSort(column.Key)">
+                            @if (column.Sortable)
+                            {
+                                <button type="button" class="btn btn-link p-0 text-reset text-decoration-none fw-semibold" @onclick="() => SortBy(column.Key)">
+                                    @column.Label @Indicator(column.Key)
+                                </button>
+                            }
+                            else
+                            {
+                                <span>@column.Label</span>
+                            }
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @{ var rank = 0; }
+                @foreach (var row in SortedRows())
+                {
+                    rank++;
+                    <tr>
+                        <td>@rank</td>
+                        <td>@row.TeamName</td>
+                        <td class="text-center">@row.Played</td>
+                        <td class="text-center">@row.Won</td>
+                        <td class="text-center">@row.Drawn</td>
+                        <td class="text-center">@row.Lost</td>
+                        <td class="text-center">@row.GoalsFor</td>
+                        <td class="text-center">@row.GoalsAgainst</td>
+                        <td class="text-center">@FormatDifference(row.GoalDifference)</td>
+                        <td class="text-center"><strong>@row.Points</strong></td>
+                        <td class="text-center">@FormatPercent(row.WinPercentage)</td>
+                        <td class="text-center">@FormatAverage(row.AverageGoalsFor)</td>
+                        <td class="text-center">@FormatAverage(row.AverageGoalsAgainst)</td>
+                        <td class="text-center">@row.CleanSheets</td>
+                        <td class="text-center">@row.ScorelessMatches</td>
+                        <td class="text-nowrap">@FormatForm(row.Form)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid TournamentId { get; set; }
+
+    private sealed record StatColumn(string Key, string Label, bool Numeric, bool Sortable, Func<TeamStatisticsResponse, IComparable?> Value);
+
+    private static readonly StatColumn[] Columns =
+    [
+        new("name", "Drużyna", false, true, s => s.TeamName),
+        new("played", "M", true, true, s => s.Played),
+        new("won", "W", true, true, s => s.Won),
+        new("drawn", "R", true, true, s => s.Drawn),
+        new("lost", "P", true, true, s => s.Lost),
+        new("goalsFor", "Zdobyte", true, true, s => s.GoalsFor),
+        new("goalsAgainst", "Stracone", true, true, s => s.GoalsAgainst),
+        new("goalDifference", "Bilans", true, true, s => s.GoalDifference),
+        new("points", "Pkt", true, true, s => s.Points),
+        new("winPercentage", "% wygranych", true, true, s => s.WinPercentage),
+        new("averageFor", "Śr. zdob.", true, true, s => s.AverageGoalsFor),
+        new("averageAgainst", "Śr. strac.", true, true, s => s.AverageGoalsAgainst),
+        new("cleanSheets", "Bez straty", true, true, s => s.CleanSheets),
+        new("scoreless", "Bez zdobyczy", true, true, s => s.ScorelessMatches),
+        new("form", "Forma", false, false, null!)
+    ];
+
+    private List<TeamStatisticsResponse>? statistics;
+    private string? errorMessage;
+    private bool isLoading = true;
+    private string? sortKey;
+    private bool sortDescending;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var result = await TournamentApi.GetStatisticsAsync(TournamentId);
+        statistics = result.Statistics?.ToList();
+        errorMessage = result.ErrorMessage;
+        isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        Realtime.TournamentChanged += OnTournamentChanged;
+        try
+        {
+            await Realtime.JoinAsync(TournamentId);
+        }
+        catch (Exception)
+        {
+            // Bez czasu rzeczywistego tabela nadal działa, trzeba ją odświeżyć ręcznie
+        }
+    }
+
+    private void OnTournamentChanged(Guid changedTournamentId)
+    {
+        if (changedTournamentId != TournamentId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    // Pierwsze kliknięcie: od najlepszych (malejąco), kolejne kliknięcie tej samej kolumny odwraca kierunek
+    private void SortBy(string key)
+    {
+        if (sortKey == key)
+        {
+            sortDescending = !sortDescending;
+        }
+        else
+        {
+            sortKey = key;
+            sortDescending = key != "name";
+        }
+    }
+
+    private IEnumerable<TeamStatisticsResponse> SortedRows()
+    {
+        var items = statistics ?? [];
+        if (sortKey is null)
+        {
+            return items;
+        }
+
+        var column = Columns.Single(c => c.Key == sortKey);
+        var withValue = items.Where(s => column.Value(s) is not null).ToList();
+        var withoutValue = items.Where(s => column.Value(s) is null).ToList();
+
+        var ordered = sortDescending
+            ? withValue.OrderByDescending(s => column.Value(s)!, Comparer<IComparable>.Default)
+            : withValue.OrderBy(s => column.Value(s)!, Comparer<IComparable>.Default);
+
+        return ordered.Concat(withoutValue);
+    }
+
+    private string Indicator(string key) => key == sortKey ? (sortDescending ? "▼" : "▲") : string.Empty;
+
+    private string AriaSort(string key) => key == sortKey
+        ? (sortDescending ? "descending" : "ascending")
+        : "none";
+
+    private static string FormatDifference(int difference) =>
+        difference > 0 ? $"+{difference}" : difference.ToString();
+
+    // Procent z jednym miejscem po przecinku; brak meczów to kreska, nie 0%
+    private static string FormatPercent(double? value) =>
+        value is { } v ? $"{v:0.0}%" : "—";
+
+    // Średnie z dwoma miejscami po przecinku; brak meczów to kreska
+    private static string FormatAverage(double? value) =>
+        value is { } v ? $"{v:0.00}" : "—";
+
+    private static string FormatForm(IReadOnlyList<MatchOutcome> form) =>
+        form.Count == 0
+            ? "—"
+            : string.Join(" ", form.Select(outcome => outcome switch
+            {
+                MatchOutcome.Win => "W",
+                MatchOutcome.Draw => "R",
+                MatchOutcome.Loss => "P",
+                _ => "?"
+            }));
+
+    public ValueTask DisposeAsync()
+    {
+        Realtime.TournamentChanged -= OnTournamentChanged;
+        return ValueTask.CompletedTask;
+    }
+}
