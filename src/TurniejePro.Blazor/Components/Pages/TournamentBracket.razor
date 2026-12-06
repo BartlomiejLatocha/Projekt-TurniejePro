@@ -4,6 +4,8 @@
 @using TurniejePro.Contracts.Matches
 @using TurniejePro.Contracts.Tournaments
 @inject TournamentApiClient TournamentApi
+@inject TournamentRealtimeClient Realtime
+@implements IAsyncDisposable
 
 <PageTitle>Drabinka</PageTitle>
 
@@ -112,6 +114,12 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadAsync();
+    }
+
+    // Dane odświeżamy także po zdarzeniu z hubu, gdy ktoś zapisze wynik w tym turnieju (KAN-325).
+    private async Task LoadAsync()
+    {
         tournament = await TournamentApi.GetTournamentAsync(TournamentId);
 
         var result = await TournamentApi.GetScheduleAsync(TournamentId);
@@ -119,6 +127,44 @@ else
         errorMessage = result.ErrorMessage;
 
         isLoading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        Realtime.TournamentChanged += OnTournamentChanged;
+        try
+        {
+            await Realtime.JoinAsync(TournamentId);
+        }
+        catch (Exception)
+        {
+            // Bez czasu rzeczywistego strona nadal działa, trzeba ją odświeżyć ręcznie
+        }
+    }
+
+    private void OnTournamentChanged(Guid changedTournamentId)
+    {
+        if (changedTournamentId != TournamentId)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Realtime.TournamentChanged -= OnTournamentChanged;
+        return ValueTask.CompletedTask;
     }
 
     // Lewa krawędź kolumny rundy o indeksie r (0 to pierwsza runda).
