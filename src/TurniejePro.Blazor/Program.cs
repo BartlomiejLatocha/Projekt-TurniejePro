@@ -20,6 +20,7 @@ builder.Services.AddHttpClient<MatchApiClient>(ConfigureApiBaseAddress);
 builder.Services.AddHttpClient<ProfileApiClient>(ConfigureApiBaseAddress);
 builder.Services.AddHttpClient<PaymentApiClient>(ConfigureApiBaseAddress);
 builder.Services.AddScoped<AuthSession>();
+builder.Services.AddScoped<TournamentRealtimeClient>();
 
 var app = builder.Build();
 
