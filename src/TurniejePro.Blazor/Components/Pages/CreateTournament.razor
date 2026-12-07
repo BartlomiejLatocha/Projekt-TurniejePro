@@ -291,7 +291,7 @@ else
 
         public bool HasEntryFee { get; set; }
 
-        [Range(0.01, 100000, ErrorMessage = "Kwota wpisowego musi być z zakresu 0,01–100000 PLN.")]
+        [Range(0, 100000, ErrorMessage = "Kwota wpisowego musi być z zakresu 0–100000 PLN.")]
         public decimal EntryFee { get; set; }
 
         [Range(0, 99, ErrorMessage = "Punkty muszą być z zakresu 0–99.")]

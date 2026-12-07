@@ -13,6 +13,7 @@
     <Project Path="src/TurniejePro.Domain/TurniejePro.Domain.csproj" Id="47938e94-fadc-41b3-97c3-534c4cea99f5" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TurniejePro.E2E/TurniejePro.E2E.csproj" />
     <Project Path="tests/TurniejePro.Tests/TurniejePro.Tests.csproj" Id="eac7cc05-8f40-43c4-981e-6dc4081999a2" />
   </Folder>
 </Solution>
