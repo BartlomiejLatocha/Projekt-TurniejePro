@@ -49,6 +49,7 @@ jobs:
           dotnet test TurniejePro.slnx
           --configuration Release
           --no-build
+          --filter "Category!=E2E"
           --settings coverage.runsettings
           --collect:"XPlat Code Coverage"
           --logger "trx;LogFileName=test-results.trx"
@@ -100,3 +101,42 @@ jobs:
               print(f"::error::Pokrycie kodu {percent:.2f}% jest niższe niż wymagane {threshold:.0f}%.")
               sys.exit(1)
           PY
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Pobranie kodu
+        uses: actions/checkout@v4
+
+      - name: Instalacja .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.401
+
+      - name: Restore
+        run: dotnet restore TurniejePro.slnx
+
+      - name: Build
+        run: dotnet build TurniejePro.slnx --configuration Release --no-restore
+
+      - name: Instalacja przeglądarki Playwright (Chromium)
+        run: pwsh tests/TurniejePro.E2E/bin/Release/net10.0/playwright.ps1 install chromium --with-deps
+
+      - name: Test E2E (Playwright)
+        run: >
+          dotnet test tests/TurniejePro.E2E/TurniejePro.E2E.csproj
+          --configuration Release
+          --no-build
+          --logger "trx;LogFileName=e2e-results.trx"
+          --results-directory ./TestResultsE2E
+
+      - name: Zapis wyników E2E
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: TestResultsE2E/**/*.trx
+          if-no-files-found: ignore

@@ -103,6 +103,16 @@ dotnet run --project src/TurniejePro.Blazor --launch-profile https
 
 Interfejs łączy się z API pod adresem z `Api:BaseUrl` w `src/TurniejePro.Blazor/appsettings.json`.
 
+### Testy E2E (Playwright)
+
+Projekt `tests/TurniejePro.E2E` uruchamia lokalnie API i Blazor oraz sprawdza główny scenariusz w przeglądarce Chromium (wymaga jednorazowej instalacji przeglądarki po zbudowaniu):
+
+```bash
+dotnet build TurniejePro.slnx --configuration Release
+pwsh tests/TurniejePro.E2E/bin/Release/net10.0/playwright.ps1 install chromium
+dotnet test tests/TurniejePro.E2E/TurniejePro.E2E.csproj --configuration Release --no-build
+```
+
 ### Konfiguracja (User Secrets)
 
 Sekretów (klucze, hasła) nie przechowujemy w repozytorium. Lokalnie używamy User Secrets projektu API.
