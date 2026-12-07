@@ -11,4 +11,7 @@ public sealed class DevSeedOptions
     public string? OrganizerEmail { get; init; }
 
     public string? OrganizerPassword { get; init; }
+
+    /// <summary>Czy przy pustej bazie w Development utworzyć przykładowe turnieje demo (liga i puchar).</summary>
+    public bool SeedDemoData { get; init; }
 }

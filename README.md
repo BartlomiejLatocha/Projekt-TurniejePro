@@ -131,6 +131,8 @@ dotnet user-secrets set "DevSeed:OrganizerPassword" "<hasło-min-6-znaków-z-cyf
 
 Bez tego hasła konto nie powstaje, a w logach pojawia się ostrzeżenie. Poza środowiskiem Development konto testowe nigdy nie jest tworzone.
 
+Dodatkowo w środowisku **Development** (gdy `DevSeed:SeedDemoData` ma wartość `true` w `appsettings.Development.json` i baza nie zawiera jeszcze turniejów) API zasila bazę przykładowymi danymi demo: jednym turniejem ligowym i jednym pucharowym z zaakceptowanymi drużynami, zawodnikami, terminarzem oraz częściowymi wynikami. Poza środowiskiem Development dane demo nie są tworzone.
+
 Jeśli masz bazę z wcześniejszych wersji, konto `organizer@example.com` już w niej istnieje ze starym hasłem i nie zostanie nadpisane. Możesz dalej logować się starym hasłem albo usunąć plik `turniejepro.db` z katalogu projektu API (stracisz lokalne dane), a przy następnym starcie baza i konto powstaną od nowa.
 
 ## Zasady pracy zespołu

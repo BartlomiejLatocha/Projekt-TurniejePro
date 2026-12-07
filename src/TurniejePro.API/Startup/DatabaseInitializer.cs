@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TurniejePro.Data;
 using TurniejePro.Data.Identity;
+using TurniejePro.Domain.Scheduling;
 
 namespace TurniejePro.Api.Startup;
 
@@ -11,7 +12,7 @@ namespace TurniejePro.Api.Startup;
 public static class DatabaseInitializer
 {
     /// <summary>
-    /// W każdym środowisku stosuje migracje i tworzy role. Konto testowe organizatora powstaje tylko w Development.
+    /// W każdym środowisku stosuje migracje i tworzy role. Konto testowe organizatora oraz dane demo powstają tylko w Development.
     /// </summary>
     public static async Task InitializeDatabaseAsync(this WebApplication app)
     {
@@ -34,5 +35,21 @@ public static class DatabaseInitializer
         var options = app.Configuration.GetSection(DevSeedOptions.SectionName).Get<DevSeedOptions>() ?? new DevSeedOptions();
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
         await DevelopmentUserSeeder.SeedOrganizerAsync(userManager, options, app.Logger);
+
+        Guid? organizerId = null;
+        if (!string.IsNullOrWhiteSpace(options.OrganizerEmail))
+        {
+            organizerId = (await userManager.FindByEmailAsync(options.OrganizerEmail.Trim()))?.Id;
+        }
+
+        var scheduleService = services.GetRequiredService<ScheduleService>();
+        var matchResultService = services.GetRequiredService<MatchResultService>();
+        await DevelopmentDemoDataSeeder.SeedAsync(
+            dbContext,
+            scheduleService,
+            matchResultService,
+            options,
+            organizerId,
+            app.Logger);
     }
 }

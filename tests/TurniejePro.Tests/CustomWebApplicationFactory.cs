@@ -23,6 +23,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         // Testy nigdy nie łączą się z PayPalem, nawet gdy ktoś ma w User Secrets PayPal:Mode=Sandbox
         builder.UseSetting("PayPal:Mode", "Fake");
 
+        // Domyślne testy startują z pustą bazą bez danych demo (osobne testy weryfikują seed demo)
+        builder.UseSetting("DevSeed:SeedDemoData", "false");
+
         builder.ConfigureServices(services =>
         {
             services.AddControllers()
