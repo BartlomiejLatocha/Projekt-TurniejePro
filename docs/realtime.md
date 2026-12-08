@@ -114,4 +114,14 @@ Przeglądarka łączy się z innym adresem niż API, więc taki klient wymagałb
   - JSON ma camelCase i status jako tekst.
 - `tests/TurniejePro.Tests/MatchResultNotifierTests.cs`: wysyłka do właściwej grupy oraz to, że błąd wysyłki jest logowany i nie psuje zapisu wyniku.
 
-Pomiar czasu propagacji (≤ 2 s) to osobne zadanie KAN-326.
+### Czas propagacji ≤ 2 s (KAN-326)
+
+Test `tests/TurniejePro.E2E/RealtimePropagationTests.cs` uruchamia API, Blazor i przeglądarkę. Widz bez logowania ma otwartą tabelę ligi, a organizator zapisuje wynik przez API.
+
+- **Mierzony czas:** od wysłania `PUT .../result` do zmiany w tabeli w przeglądarce widza (API → SignalR → serwer Blazora → przeglądarka).
+- **Wymaganie:** każdy z 5 kolejnych pomiarów ≤ 2 s, a strona widza nie jest przy tym przeładowywana.
+- **Rozgrzewka:** pierwsze zapisy nie są mierzone. Strona zapisuje się na powiadomienia dopiero po pierwszym renderze, więc test czeka, aż dwa wyniki z rzędu pojawią się w tabeli.
+
+Zmierzone czasy są w wyjściu testu (w CI: log joba `e2e`). Uruchomienie jak dla pozostałych testów E2E (README, „Testy E2E”).
+
+Test działa lokalnie, na jednej maszynie, więc nie obejmuje opóźnień sieci między serwerem a widzem.
