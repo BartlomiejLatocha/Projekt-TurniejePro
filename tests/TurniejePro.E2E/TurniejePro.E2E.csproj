@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\TurniejePro.API\TurniejePro.Api.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\TurniejePro.Blazor\TurniejePro.Blazor.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\TurniejePro.Contracts\TurniejePro.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

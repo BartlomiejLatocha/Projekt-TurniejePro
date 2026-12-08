@@ -105,7 +105,7 @@ Interfejs łączy się z API pod adresem z `Api:BaseUrl` w `src/TurniejePro.Blaz
 
 ### Testy E2E (Playwright)
 
-Projekt `tests/TurniejePro.E2E` uruchamia lokalnie API i Blazor oraz sprawdza główny scenariusz w przeglądarce Chromium (wymaga jednorazowej instalacji przeglądarki po zbudowaniu):
+Projekt `tests/TurniejePro.E2E` uruchamia lokalnie API i Blazor oraz sprawdza w przeglądarce Chromium główny scenariusz i czas aktualizacji tabeli na żywo ([≤ 2 s](docs/realtime.md)). Wymaga jednorazowej instalacji przeglądarki po zbudowaniu:
 
 ```bash
 dotnet build TurniejePro.slnx --configuration Release
