@@ -21,7 +21,7 @@ public sealed record StandingsRow(
     int Lost,
     int GoalsFor,
     int GoalsAgainst,
-    int Points)
+    decimal Points)
 {
     /// <summary>Bilans bramek: zdobyte minus stracone.</summary>
     public int GoalDifference => GoalsFor - GoalsAgainst;

@@ -152,7 +152,28 @@ public class Tournament
             throw new BusinessRuleException("Turniej rozpoczyna się po wygenerowaniu terminarza. Najpierw wygeneruj terminarz.");
         }
 
+        EnsureNoPendingTeams(Teams.Where(team => team.Status == TeamRegistrationStatus.Pending).ToList());
         Start();
+    }
+
+    /// <summary>
+    /// Start turnieju zamyka rozpatrywanie zgłoszeń, więc oczekujące (także opłacone) zostałyby bez miejsca i bez zwrotu.
+    /// Organizator musi je najpierw zaakceptować albo odrzucić (odrzucenie opłaconego zwraca wpisowe).
+    /// Opłacone liczy po <see cref="Team.Payments"/>, więc drużyny muszą mieć wczytane płatności.
+    /// </summary>
+    /// <exception cref="BusinessRuleException">Są zgłoszenia oczekujące.</exception>
+    public static void EnsureNoPendingTeams(IReadOnlyCollection<Team> pendingTeams)
+    {
+        ArgumentNullException.ThrowIfNull(pendingTeams);
+        if (pendingTeams.Count == 0)
+        {
+            return;
+        }
+
+        var paidCount = pendingTeams.Count(team => team.IsPaid);
+        throw new BusinessRuleException(
+            $"Najpierw rozpatrz zgłoszenia czekające na decyzję: {pendingTeams.Count} (w tym opłaconych: {paidCount}). " +
+            "Zaakceptuj albo odrzuć je przed wygenerowaniem terminarza i startem turnieju; odrzucenie opłaconego zgłoszenia zwraca wpisowe.");
     }
 
     /// <summary>

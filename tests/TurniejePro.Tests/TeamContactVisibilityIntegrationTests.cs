@@ -6,7 +6,7 @@ using TurniejePro.Domain;
 
 namespace TurniejePro.Tests;
 
-// KAN-348: e-mail kontaktowy i ID kapitana są publiczne w API, więc zwracamy je tylko organizatorowi, adminowi i kapitanowi drużyny
+// KAN-348 / FE-17.1: e-mail kontaktowy i ID kapitana są publiczne w API, więc zwracamy je tylko organizatorowi, adminowi i kapitanowi drużyny
 public class TeamContactVisibilityIntegrationTests(CustomWebApplicationFactory factory) : PaymentIntegrationTestsBase(factory)
 {
     private const string ContactEmail = "kapitan@example.com";
@@ -123,5 +123,44 @@ public class TeamContactVisibilityIntegrationTests(CustomWebApplicationFactory f
         var foreign = teams!.Single(t => t.Id != otherTeam!.Id);
         Assert.Null(foreign.ContactEmail);
         Assert.Null(foreign.CaptainId);
+    }
+
+    [Fact]
+    public async Task GetTeamsOfTournament_LoggedInStranger_HidesContactEmailAndCaptainId()
+    {
+        var (tournamentId, _) = await SetupAsync(entryFee: 0m);
+        AuthenticateAs(Guid.NewGuid());
+
+        var teams = await Client.GetFromJsonAsync<List<TeamResponse>>($"/api/v1/teams/tournament/{tournamentId}");
+
+        Assert.NotEmpty(teams!);
+        Assert.All(teams!, team =>
+        {
+            Assert.Null(team.ContactEmail);
+            Assert.Null(team.CaptainId);
+        });
+    }
+
+    [Fact]
+    public async Task GetTeamsOfTournament_Admin_SeesContactEmailAndCaptainId()
+    {
+        var (tournamentId, _) = await SetupAsync(entryFee: 0m);
+        UseToken(AdminToken());
+
+        var teams = await Client.GetFromJsonAsync<List<TeamResponse>>($"/api/v1/teams/tournament/{tournamentId}");
+
+        Assert.Contains(teams!, team => team.ContactEmail == ContactEmail && team.CaptainId == CaptainId);
+    }
+
+    [Fact]
+    public async Task GetTeam_AnonymousJson_DoesNotContainEmailAnywhere()
+    {
+        var (_, teamId) = await SetupAsync(entryFee: 0m);
+        UseToken(null);
+
+        var json = await Client.GetStringAsync($"/api/v1/teams/{teamId}");
+
+        Assert.DoesNotContain(ContactEmail, json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(CaptainId.ToString(), json, StringComparison.OrdinalIgnoreCase);
     }
 }

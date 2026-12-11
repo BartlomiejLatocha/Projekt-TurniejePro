@@ -65,7 +65,7 @@ public static class StandingsCalculator
             var members = group.Select(entry => entry.TeamId).ToHashSet();
             var headToHead = group.ToDictionary(entry => entry.TeamId, entry => HeadToHeadPoints(entry.TeamId, members, counted, scoringRules));
 
-            var previousHeadToHead = 0;
+            var previousHeadToHead = 0m;
             var previousPlace = 0;
 
             foreach (var entry in group.OrderByDescending(entry => headToHead[entry.TeamId]).ThenBy(entry => entry.Index))
@@ -100,9 +100,9 @@ public static class StandingsCalculator
             : null;
 
     /// <summary>Punkty zdobyte przez drużynę wyłącznie w meczach z pozostałymi drużynami z grupy remisującej.</summary>
-    private static int HeadToHeadPoints(Guid teamId, HashSet<Guid> group, List<MatchResult> results, ScoringRules scoringRules)
+    private static decimal HeadToHeadPoints(Guid teamId, HashSet<Guid> group, List<MatchResult> results, ScoringRules scoringRules)
     {
-        var points = 0;
+        var points = 0m;
 
         foreach (var result in results.Where(result => group.Contains(result.HomeTeamId) && group.Contains(result.AwayTeamId)))
         {
@@ -119,7 +119,7 @@ public static class StandingsCalculator
         return points;
     }
 
-    private static int PointsFor(int goalsFor, int goalsAgainst, ScoringRules scoringRules) =>
+    private static decimal PointsFor(int goalsFor, int goalsAgainst, ScoringRules scoringRules) =>
         goalsFor > goalsAgainst
             ? scoringRules.PointsForWin
             : goalsFor == goalsAgainst ? scoringRules.PointsForDraw : scoringRules.PointsForLoss;
@@ -140,7 +140,7 @@ public static class StandingsCalculator
 
         public int GoalsAgainst { get; private set; }
 
-        public int Points =>
+        public decimal Points =>
             (Won * scoringRules.PointsForWin) + (Drawn * scoringRules.PointsForDraw) + (Lost * scoringRules.PointsForLoss);
 
         public int GoalDifference => GoalsFor - GoalsAgainst;

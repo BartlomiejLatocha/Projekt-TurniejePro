@@ -24,7 +24,7 @@ public sealed record TeamStatistics(
     int Lost,
     int GoalsFor,
     int GoalsAgainst,
-    int Points,
+    decimal Points,
     int CleanSheets,
     int ScorelessMatches,
     IReadOnlyList<MatchOutcome> Form)

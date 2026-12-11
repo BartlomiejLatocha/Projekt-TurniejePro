@@ -221,7 +221,7 @@ Access token (JWT) jest ważny `Jwt:ExpiresMinutes` (60 minut). Żeby sesja nie 
 - **Wylogowanie nie ma karencji:** token unieważniony wylogowaniem nie ma `ReplacedAt`, więc odrzucamy go od razu. Wylogowanie tokena zamienionego chwilę wcześniej odbiera mu karencję. Wylogowanie unieważnia tylko podany token; inne urządzenia i karty z własnymi tokenami zostają zalogowane.
 - **Wygasły token:** `401` bez unieważniania pozostałych tokenów (to zwykłe wygaśnięcie, a nie kradzież).
 - **Bez limitu prób:** refresh i logout nie mają limitu z [Limit prób logowania i rejestracji](#limit-prób-logowania-i-rejestracji); tokena (32 losowe bajty) nie da się odgadnąć.
-- **Testy:** `tests/TurniejePro.Tests/RefreshTokenIntegrationTests.cs` (podstawy) i `RefreshTokenRotationTests.cs` (zegar testowy: wygaśnięcie, karencja, kradzież, wylogowanie, równoległe odświeżenia).
+- **Testy:** `tests/TurniejePro.Tests/RefreshTokenIntegrationTests.cs` (podstawy) i `RefreshTokenRotationTests.cs` (zegar testowy: wygaśnięcie, karencja, kradzież, wylogowanie, równoległe odświeżenia). Ta klasa używa bazy SQLite w pliku tymczasowym (`UseFileDatabase` w `CustomWebApplicationFactory`), bo równoległe żądania na wspólnym połączeniu w pamięci losowo kończyły się błędem `400` („Index was out of range” z `SqliteConnection`), a nie błędem w kodzie odświeżania.
 
 ## Polityka haseł
 
@@ -267,7 +267,17 @@ Dzięki temu logika własności jest w jednym miejscu i da się ją przetestowa�
 
 ## Dane osobowe w odpowiedziach
 
-Endpointy podglądu są publiczne, więc nie mogą zwracać danych kontaktowych. Dotyczy to dziś pola `ContactEmail` w `TeamResponse`: widzi je każdy, także osoba niezalogowana. Docelowo `ContactEmail` zwracamy tylko kapitanowi drużyny, organizatorowi turnieju i adminowi; pozostali dostają `null`.
+Endpointy podglądu są publiczne, więc nie mogą zwracać danych kontaktowych. `ContactEmail` i `CaptainId` w `TeamResponse` dostaje tylko kapitan tej drużyny, organizator turnieju (polityka `ManageTournament`) i `Admin`; osoba niezalogowana i obcy zalogowany użytkownik dostają `null` (KAN-348).
+
+| Kto | `ContactEmail`, `CaptainId` w `GET /teams/{id}` i `GET /teams/tournament/{id}` |
+|---|---|
+| brak tokenu | `null` |
+| zalogowany obcy | `null` |
+| kapitan | tylko swojej drużyny |
+| organizator turnieju | wszystkich drużyn turnieju |
+| `Admin` | wszystkich |
+
+Testy: `TeamContactVisibilityIntegrationTests`. Blazor pokazuje przyciski kapitana na podstawie `CaptainId`, więc obcy ich nie zobaczy, a kapitan tak.
 
 ## Dla frontendu (Blazor)
 
@@ -315,3 +325,4 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | 11.12.2026 | Polityka haseł: min. 8 znaków, wielka i mała litera, cyfra; wszystkie błędy Identity po polsku | KAN-351 |
 | 11.12.2026 | Refresh token z rotacją; 60 s karencji dla tokena zamienionego przy rotacji (karty przeglądarki), bez karencji po wylogowaniu | KAN-354 |
 | 11.12.2026 | Wycofanie zgłoszenia tylko przez kapitana (`WithdrawTeam`), także bez wyjątku dla admina: to decyzja drużyny, a organizator ma do dyspozycji odrzucenie | KAN-366 |
+| 11.12.2026 | `ContactEmail` i `CaptainId` drużyny tylko dla kapitana, organizatora i admina; pozostali dostają `null` | KAN-348 |

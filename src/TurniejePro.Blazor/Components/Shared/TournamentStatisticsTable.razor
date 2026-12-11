@@ -58,7 +58,7 @@ else
                         <td class="text-center">@row.GoalsFor</td>
                         <td class="text-center">@row.GoalsAgainst</td>
                         <td class="text-center">@FormatDifference(row.GoalDifference)</td>
-                        <td class="text-center"><strong>@row.Points</strong></td>
+                        <td class="text-center"><strong>@PointsFormatter.Format(row.Points)</strong></td>
                         <td class="text-center">@FormatPercent(row.WinPercentage)</td>
                         <td class="text-center">@FormatAverage(row.AverageGoalsFor)</td>
                         <td class="text-center">@FormatAverage(row.AverageGoalsAgainst)</td>

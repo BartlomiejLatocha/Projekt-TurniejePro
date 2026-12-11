@@ -25,6 +25,6 @@ public sealed record StandingsRowResponse(
     int GoalsFor,
     int GoalsAgainst,
     int GoalDifference,
-    int Points,
+    decimal Points,
     bool HasLogo = false,
     int? Group = null);

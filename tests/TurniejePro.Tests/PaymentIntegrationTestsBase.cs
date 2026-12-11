@@ -102,6 +102,29 @@ public abstract class PaymentIntegrationTestsBase : IClassFixture<CustomWebAppli
         return (tournament.Id, team!.Id);
     }
 
+    /// <summary>Zgłasza kolejną drużynę z nowym kapitanem; nazwa domyślnie losowa.</summary>
+    protected async Task<(Guid TeamId, Guid CaptainId)> AddTeamAsync(Guid tournamentId, string? name = null)
+    {
+        var captainId = Guid.NewGuid();
+        AuthenticateAs(captainId);
+        var response = await Client.PostAsJsonAsync("/api/v1/teams", new CreateTeamRequest(
+            TournamentId: tournamentId,
+            Name: name ?? $"Drużyna {Guid.NewGuid():N}"[..16],
+            ContactEmail: null,
+            Players: TeamTestData.OnePlayer()));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return ((await response.Content.ReadFromJsonAsync<TeamResponse>())!.Id, captainId);
+    }
+
+    /// <summary>Kapitan opłaca wpisowe przez atrapę PayPala (zamówienie i potwierdzenie).</summary>
+    protected async Task PayAsync(Guid teamId, Guid captainId)
+    {
+        AuthenticateAs(captainId);
+        var order = await (await Client.PostAsync(OrderUrl(teamId), null)).Content.ReadFromJsonAsync<PaymentOrderResponse>();
+        var capture = await Client.PostAsJsonAsync(CaptureUrl(teamId), new CapturePaymentRequest(order!.OrderId));
+        Assert.Equal(HttpStatusCode.OK, capture.StatusCode);
+    }
+
     protected async Task ChangeAsync(Action<TurniejeProDbContext> change)
     {
         await using var db = Db(out var scope);

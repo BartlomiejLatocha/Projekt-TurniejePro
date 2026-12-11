@@ -653,17 +653,20 @@ namespace TurniejePro.Data.Migrations
                                 .HasColumnType("INTEGER")
                                 .HasDefaultValue(true);
 
-                            b1.Property<int>("PointsForDraw")
-                                .HasColumnType("INTEGER")
-                                .HasDefaultValue(1);
+                            b1.Property<decimal>("PointsForDraw")
+                                .HasPrecision(4, 2)
+                                .HasColumnType("TEXT")
+                                .HasDefaultValue(1m);
 
-                            b1.Property<int>("PointsForLoss")
-                                .HasColumnType("INTEGER")
-                                .HasDefaultValue(0);
+                            b1.Property<decimal>("PointsForLoss")
+                                .HasPrecision(4, 2)
+                                .HasColumnType("TEXT")
+                                .HasDefaultValue(0m);
 
-                            b1.Property<int>("PointsForWin")
-                                .HasColumnType("INTEGER")
-                                .HasDefaultValue(3);
+                            b1.Property<decimal>("PointsForWin")
+                                .HasPrecision(4, 2)
+                                .HasColumnType("TEXT")
+                                .HasDefaultValue(3m);
 
                             b1.HasKey("TournamentId");
 

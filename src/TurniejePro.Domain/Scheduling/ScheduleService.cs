@@ -73,19 +73,13 @@ public class ScheduleService
             throw new BusinessRuleException("Do wygenerowania terminarza wymagane są co najmniej 2 zaakceptowane drużyny.");
         }
 
-        // Zgłoszenia oczekujące nie wejdą do terminarza, więc organizator musi o nich najpierw zdecydować (także opłacone).
+        // Start zamyka rozpatrywanie zgłoszeń, więc oczekujące (także opłacone) trzeba najpierw zaakceptować albo odrzucić (KAN-346).
         var pendingTeams = await _unitOfWork.Teams.GetByTournamentIdAndStatusAsync(
             tournamentId,
             TeamRegistrationStatus.Pending,
             cancellationToken);
 
-        if (pendingTeams.Count > 0)
-        {
-            var paidCount = pendingTeams.Count(team => team.IsPaid);
-            throw new BusinessRuleException(
-                $"Nie można wygenerować terminarza: zgłoszenia czekające na decyzję: {pendingTeams.Count} (w tym opłaconych: {paidCount}). " +
-                "Zaakceptuj albo odrzuć je przed generowaniem.");
-        }
+        Tournament.EnsureNoPendingTeams(pendingTeams);
 
         var teamIds = TeamSeeder.Seed(acceptedTeams, seeding.Mode, seeding.TeamOrder, seeding.RandomIndex);
         var createdMatches = new List<Match>();

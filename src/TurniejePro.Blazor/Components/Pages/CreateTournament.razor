@@ -110,7 +110,7 @@ else
         </div>
 
         <h2 class="h5 mt-4">Punktacja</h2>
-        <p class="text-muted small">Wartości domyślne pochodzą z wybranej dyscypliny. Możesz je zmienić.</p>
+        <p class="text-muted small">Wartości domyślne pochodzą z wybranej dyscypliny. Możesz je zmienić. Punkty mogą być ułamkowe (np. 0,5 za remis w szachach), najwyżej dwie cyfry po przecinku.</p>
 
         <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Gotowe wzorce punktacji">
             @foreach (var preset in ScoringPresets)
@@ -122,17 +122,17 @@ else
         <div class="row g-3 mb-3">
             <div class="col-md-4">
                 <label class="form-label" for="scoring-win">Punkty za wygraną</label>
-                <InputNumber id="scoring-win" class="form-control" @bind-Value="model.PointsForWin" />
+                <InputNumber id="scoring-win" class="form-control" step="any" min="0" max="99" @bind-Value="model.PointsForWin" />
                 <ValidationMessage For="() => model.PointsForWin" class="text-danger" />
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="scoring-draw">Punkty za remis</label>
-                <InputNumber id="scoring-draw" class="form-control" @bind-Value="model.PointsForDraw" disabled="@(!model.AllowDraws)" />
+                <InputNumber id="scoring-draw" class="form-control" step="any" min="0" max="99" @bind-Value="model.PointsForDraw" disabled="@(!model.AllowDraws)" />
                 <ValidationMessage For="() => model.PointsForDraw" class="text-danger" />
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="scoring-loss">Punkty za porażkę</label>
-                <InputNumber id="scoring-loss" class="form-control" @bind-Value="model.PointsForLoss" />
+                <InputNumber id="scoring-loss" class="form-control" step="any" min="0" max="99" @bind-Value="model.PointsForLoss" />
                 <ValidationMessage For="() => model.PointsForLoss" class="text-danger" />
             </div>
         </div>
@@ -196,6 +196,13 @@ else
                 return;
             }
 
+            // Punkty mogą być ułamkowe (np. 0,5 w szachach), ale najwyżej z dwiema cyframi po przecinku, jak w API
+            if (new[] { model.PointsForWin, model.PointsForDraw, model.PointsForLoss }.Any(points => decimal.Round(points, 2) != points))
+            {
+                errorMessage = "Punkty mogą mieć najwyżej dwie cyfry po przecinku (np. 0,5 albo 0,25).";
+                return;
+            }
+
             // Termin z formularza traktujemy jako czas lokalny i wysyłamy w UTC, zgodnie z kontraktem API.
             var startsAt = new DateTimeOffset(DateTime.SpecifyKind(model.StartsAt, DateTimeKind.Local)).ToUniversalTime();
             var scoring = new ScoringRulesRequest(model.PointsForWin, model.PointsForDraw, model.PointsForLoss, model.AllowDraws);
@@ -254,7 +261,8 @@ else
         new("Standard 3-1-0", "Wygrana 3, remis 1, porażka 0. Remisy dozwolone.", 3, 1, 0, true),
         new("Bez remisów 3-0-0", "Wygrana 3, porażka 0. Remis niedozwolony (np. dogrywka).", 3, 0, 0, false),
         new("Dwa punkty 2-1-0", "Wygrana 2, remis 1, porażka 0. Remisy dozwolone.", 2, 1, 0, true),
-        new("Pucharowy", "Wygrana 3, porażka 0. Bez remisów, jak w drabince.", 3, 0, 0, false)
+        new("Pucharowy", "Wygrana 3, porażka 0. Bez remisów, jak w drabince.", 3, 0, 0, false),
+        new("Szachowy 1-0,5-0", "Wygrana 1, remis 0,5, porażka 0. Remisy dozwolone.", 1, 0.5m, 0, true)
     ];
 
     private void ApplyPreset(ScoringPreset preset)
@@ -268,9 +276,9 @@ else
     private sealed record ScoringPreset(
         string Label,
         string Description,
-        int PointsForWin,
-        int PointsForDraw,
-        int PointsForLoss,
+        decimal PointsForWin,
+        decimal PointsForDraw,
+        decimal PointsForLoss,
         bool AllowDraws);
 
     private sealed class TournamentForm
@@ -306,13 +314,13 @@ else
         public decimal EntryFee { get; set; }
 
         [Range(0, 99, ErrorMessage = "Punkty muszą być z zakresu 0–99.")]
-        public int PointsForWin { get; set; }
+        public decimal PointsForWin { get; set; }
 
         [Range(0, 99, ErrorMessage = "Punkty muszą być z zakresu 0–99.")]
-        public int PointsForDraw { get; set; }
+        public decimal PointsForDraw { get; set; }
 
         [Range(0, 99, ErrorMessage = "Punkty muszą być z zakresu 0–99.")]
-        public int PointsForLoss { get; set; }
+        public decimal PointsForLoss { get; set; }
 
         public bool AllowDraws { get; set; } = true;
     }

@@ -12,6 +12,8 @@ Punkty pochodzą z `ScoringRules` turnieju (`Tournament.ScoringRules`), a nie ze
 | remis | `PointsForDraw` | 1 |
 | porażka | `PointsForLoss` | 0 |
 
+Punkty mogą być **ułamkowe** (`decimal`, od 0 do 99, najwyżej dwie cyfry po przecinku), np. w szachach wygrana 1, remis 0,5, porażka 0. Dyscyplina „Szachy” ma taką punktację domyślnie, a formularz nowego turnieju ma wzorzec „Szachowy 1-0,5-0”. Suma punktów w tabeli (`StandingsRow.Points`, `StandingsRowResponse.Points`, `TeamStatisticsResponse.Points`) też jest `decimal`. Blazor pokazuje punkty całkowite bez części dziesiętnej, a ułamkowe z przecinkiem (`2,5`); eksport CSV i PDF z kropką (`2.5`). Testy: `FractionalScoringTests`, `FractionalScoringIntegrationTests`.
+
 Te same punkty liczą się w punktach z meczów bezpośrednich (zasada 4 poniżej). Endpoint `GET /api/v1/tournaments/{id}/standings` liczy tabelę z zasad punktacji danego turnieju.
 
 Wiersz zawiera: miejsce, drużynę, mecze rozegrane, wygrane, remisy, porażki, bramki (punkty) zdobyte i stracone, bilans (`GoalDifference`, zdobyte minus stracone) oraz punkty.
@@ -57,4 +59,4 @@ Listy drużyn i meczów oraz zasady punktacji różne od `null`, drużyny bez po
 
 Reguły rozstrzygania remisów są przyjętym domyślnym ustawieniem (punkty, bilans, bramki, mecze bezpośrednie). Dla 3 i więcej remisujących drużyn mecze bezpośrednie liczą się wyłącznie punktami, bez osobnej mini-tabeli z bilansem. Zmiana kolejności kryteriów to zmiana w jednym miejscu, w `StandingsCalculator`.
 
-Metoda liczy tabelę w pamięci, na bieżąco z meczów, a endpoint `GET /api/v1/tournaments/{id}/standings` bierze zaakceptowane drużyny i zasady punktacji turnieju. Widok tabeli w Blazorze (`TournamentStandings.razor`) ma na stałe wpisany opis „wygrana 3, remis 1, porażka 0”, więc przy innych zasadach punktacji opis nie będzie się zgadzał z liczbami w tabeli. Odpowiedź API nie zawiera jeszcze zasad punktacji.
+Metoda liczy tabelę w pamięci, na bieżąco z meczów, a endpoint `GET /api/v1/tournaments/{id}/standings` bierze zaakceptowane drużyny i zasady punktacji turnieju. Widok tabeli w Blazorze (`TournamentStandings.razor`) opisuje punktację na podstawie `TournamentDetailsResponse.ScoringRules`.

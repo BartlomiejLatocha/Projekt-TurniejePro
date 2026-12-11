@@ -60,17 +60,20 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
         {
             sr.Property(s => s.PointsForWin)
                 .IsRequired()
-                .HasDefaultValue(3)
+                .HasPrecision(4, 2)
+                .HasDefaultValue(3m)
                 .ValueGeneratedNever();
 
             sr.Property(s => s.PointsForDraw)
                 .IsRequired()
-                .HasDefaultValue(1)
+                .HasPrecision(4, 2)
+                .HasDefaultValue(1m)
                 .ValueGeneratedNever();
 
             sr.Property(s => s.PointsForLoss)
                 .IsRequired()
-                .HasDefaultValue(0)
+                .HasPrecision(4, 2)
+                .HasDefaultValue(0m)
                 .ValueGeneratedNever();
 
             sr.Property(s => s.AllowDraws)

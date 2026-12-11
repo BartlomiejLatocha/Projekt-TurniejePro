@@ -190,5 +190,7 @@ public class TournamentExportParityTests(CustomWebApplicationFactory factory) : 
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
+    private static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
     private static string Compact(string text) => string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
 }
