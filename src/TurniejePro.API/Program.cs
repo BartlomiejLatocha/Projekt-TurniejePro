@@ -21,6 +21,7 @@ builder.Services.AddSingleton(TimeProvider.System); // data w nazwie pobieranego
 
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddApiErrorHandling();
+builder.Services.AddAuthRateLimiting(builder.Configuration); // limit prób logowania i rejestracji na adres IP (KAN-350)
 builder.Services.AddPayPal(builder.Configuration); // tryb Fake (domyślny) albo Sandbox; produkcyjny PayPal zablokowany
 builder.Services.AddRealtime(); // SignalR: powiadomienia o wynikach na żywo (docs/realtime.md)
 
@@ -52,6 +53,9 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+// X-Forwarded-For tylko od lokalnego serwera Blazora, potem limit prób logowania i rejestracji (429)
+app.UseAuthRateLimiting();
 
 app.UseAuthentication();
 app.UseAuthorization();

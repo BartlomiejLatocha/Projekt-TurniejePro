@@ -26,6 +26,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         // Domyślne testy startują z pustą bazą bez danych demo (osobne testy weryfikują seed demo)
         builder.UseSetting("DevSeed:SeedDemoData", "false");
 
+        // Wszystkie żądania z TestServer mają ten sam (pusty) adres, więc zwykłe testy nie mogą trafiać w limit prób
+        // logowania. Sam limit sprawdza AuthRateLimitingIntegrationTests z niskim progiem.
+        builder.UseSetting("RateLimiting:Auth:PermitLimit", "100000");
+
         builder.ConfigureServices(services =>
         {
             services.AddControllers()
