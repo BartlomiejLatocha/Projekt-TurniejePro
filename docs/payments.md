@@ -1,7 +1,7 @@
 # Opłata wpisowa przez PayPal: ustalenia
 
 > Status: **obowiązuje** (decyzja z zadania KAN-282, epik KAN-253 „Opłata wpisowa przez PayPal”).
-> Zakres: opłata wpisowa za zgłoszenie drużyny, płatność przez PayPal w trybie **sandbox** (bez prawdziwych pieniędzy), zwrot przy odrzuceniu zgłoszenia, podsumowanie wpłat dla organizatora.
+> Zakres: opłata wpisowa za zgłoszenie drużyny, płatność przez PayPal w trybie **sandbox** (bez prawdziwych pieniędzy), zwrot przy odrzuceniu i wycofaniu zgłoszenia, podsumowanie wpłat dla organizatora.
 > Poza zakresem: wypłaty dla organizatorów, wycofanie zgłoszenia przez kapitana ze zwrotem, prowizje, inne waluty niż PLN, prawdziwe pieniądze.
 
 Dokument opisuje, jak działa płatność, jaki jest kontrakt API dla backendu i frontendu oraz jak testować bez prawdziwych pieniędzy. Zmiana ustaleń wymaga PR z poprawką tego dokumentu i wpisem w [Historii decyzji](#historia-decyzji).
@@ -15,6 +15,7 @@ Dokument opisuje, jak działa płatność, jaki jest kontrakt API dla backendu i
 | Kto dostaje pieniądze | **model A**: wszystkie wpłaty trafiają na jedno konto sprzedawcy, czyli konto aplikacji (patrz [Model rozliczeń](#model-rozliczeń-i-uwaga-prawna)) |
 | Kolejność | **zgłoszenie → płatność → akceptacja**; organizator akceptuje tylko opłacone zgłoszenia |
 | Odrzucenie opłaconego zgłoszenia | automatyczny **zwrot** całej kwoty |
+| Wycofanie opłaconego zgłoszenia przez kapitana (przed startem) | automatyczny **zwrot** całej kwoty, tak jak przy odrzuceniu |
 | Waluta | **PLN** |
 | Kwota | ustala organizator przy tworzeniu turnieju; zmiana tylko w statusie **Szkic** (tak jak format i punktacja, patrz [scheduling.md](scheduling.md#edycja-turnieju-zależnie-od-statusu)) |
 | Turniej bezpłatny | opłata `0` albo brak opłaty: płatność nie jest wymagana, wszystko działa jak dotąd |
@@ -65,7 +66,7 @@ Kwoty w API są w złotych z dwoma miejscami po przecinku (`decimal`, np. `50.00
 | `NotRequired` | turniej bezpłatny | nic |
 | `Unpaid` | opłata wymagana, brak zakończonej płatności | przycisk „Zapłać przez PayPal” |
 | `Paid` | płatność potwierdzona | „Opłacone” |
-| `Refunded` | zgłoszenie odrzucone, pieniądze zwrócone | „Zwrócono” |
+| `Refunded` | zgłoszenie odrzucone albo wycofane, pieniądze zwrócone | „Zwrócono” |
 
 ### Endpointy (KAN-299, KAN-306, KAN-308 i podsumowanie wpłat)
 
@@ -78,6 +79,7 @@ Kwoty w API są w złotych z dwoma miejscami po przecinku (`decimal`, np. `50.00
 | `GET /api/v1/tournaments/{id}/payments/summary` | organizator turnieju, admin (`ManageTournament`) | [podsumowanie wpłat](#podsumowanie-wpłat-dla-organizatora) |
 | `PATCH /api/v1/teams/{id}/accept` (istniejący) | organizator | w płatnym turnieju tylko dla `Paid`, inaczej `409` |
 | `PATCH /api/v1/teams/{id}/reject` (istniejący) | organizator | dla `Paid` wykonuje zwrot w PayPalu i ustawia `Refunded` |
+| `PATCH /api/v1/teams/{id}/withdraw` | kapitan drużyny (`WithdrawTeam`) | wycofanie przed startem; dla `Paid` zwrot jak przy odrzuceniu ([szczegóły](#wycofanie-zgłoszenia-przez-kapitana-kan-366-kan-367)) |
 
 Odpowiedzi błędów (ProblemDetails, jak w [api-contracts.md](api-contracts.md#wyjątki-domenowe-i-globalna-obsługa-błędów)):
 
@@ -85,7 +87,7 @@ Odpowiedzi błędów (ProblemDetails, jak w [api-contracts.md](api-contracts.md#
 |---|---|
 | Brak logowania / nie kapitan tej drużyny | `401` / `403` |
 | Drużyna nie istnieje | `404` |
-| Turniej bezpłatny, turniej rozpoczęty albo zgłoszenie odrzucone | `400` |
+| Turniej bezpłatny, turniej rozpoczęty albo zgłoszenie odrzucone lub wycofane | `400` |
 | Zgłoszenie już opłacone | `409` |
 | `orderId` nie należy do tej drużyny | `409` |
 | PayPal nie potwierdził płatności (status inny niż `COMPLETED`, inna kwota lub waluta) | `400`, płatność `Failed` |
@@ -235,6 +237,29 @@ W panelu organizatora („Zgłoszenia drużyn”) płatny turniej ma kolumnę �
 
 Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `PaymentRefundIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
 
+### Wycofanie zgłoszenia przez kapitana (KAN-366, KAN-367)
+
+`PATCH /api/v1/teams/{id}/withdraw` (tylko kapitan drużyny, polityka `WithdrawTeam`) wycofuje zgłoszenie przed startem turnieju. Działa tak samo jak odrzucenie: opłacone wpisowe wraca najpierw przez PayPal (`TeamPaymentService.RefundAsync`), a dopiero potem zgłoszenie dostaje status `Withdrawn`.
+
+| Sytuacja | Wynik |
+|---|---|
+| Zgłoszenie oczekujące lub zaakceptowane, bez wpłaty (albo turniej bezpłatny) | `200`, status `Withdrawn`, bez kontaktu z PayPalem |
+| Zgłoszenie opłacone | `200`, zwrot w PayPalu, płatność `Refunded`, `paymentStatus: Refunded` |
+| PayPal odmówi zwrotu albo nie odpowiada | `502`, zgłoszenie i płatność bez zmian; ponowienie wyśle ten sam `PayPal-Request-Id` |
+| Turniej rozpoczęty | `400` |
+| Zgłoszenie już odrzucone albo wycofane | `400` |
+| Organizator, admin albo ktoś obcy | `403` (wycofać może tylko kapitan) |
+| Brak logowania / nieznana drużyna | `401` / `404` |
+
+Skutki wycofania:
+
+- Drużyna znika z publicznej listy uczestników (`GET /api/v1/teams/tournament/{id}`), ale kapitan dalej widzi ją w „Moich drużynach” ze statusem „Wycofane” i wpisowym „Zwrócono”.
+- Zwalnia miejsce w limicie drużyn i nazwę: można zgłosić drużynę o tej samej nazwie. Odrzucone zgłoszenie trzyma nazwę, bo organizator może je przywrócić; wycofanego przywrócić się nie da (akceptacja i odrzucenie dają `409`).
+- Nie da się go już opłacić: nowe zamówienie i potwierdzenie zamówienia utworzonego przed wycofaniem dają `400`, więc PayPal nie pobierze pieniędzy.
+- W [podsumowaniu wpłat](#podsumowanie-wpłat-dla-organizatora) opłacone i wycofane zgłoszenie liczy się do `RefundedTeams` i `RefundedAmount`, a wycofane bez wpłaty nie liczy się wcale.
+
+Testy: `TeamWithdrawalIntegrationTests` (endpoint) i `TeamWithdrawalPaymentsIntegrationTests` (podsumowanie wpłat, płatność rozpoczęta przed wycofaniem, widok kapitana, nazwa i miejsce).
+
 ### Usunięcie turnieju z opłaconymi drużynami
 
 `DELETE /api/v1/tournaments/{id}` (organizator turnieju, admin) najpierw zwraca w PayPalu każdą opłaconą drużynę, a dopiero potem kasuje turniej (drużyny i płatności znikają kaskadowo, więc bez zwrotu pieniądze zostałyby u nas bez śladu).
@@ -328,8 +353,8 @@ Organizator widzi w panelu turnieju (i w skrócie w „Moich turniejach”), ile
 |---|---|
 | `EntryFee` | aktualna opłata za zgłoszenie w złotych (`0` w bezpłatnym turnieju) |
 | `PaidTeams` | drużyny z płatnością `Completed` (aktualnie opłacone), oczekujące i zaakceptowane |
-| `UnpaidTeams` | zgłoszenia oczekujące lub zaakceptowane bez potwierdzonej płatności; odrzucone bez wpłaty się nie liczą |
-| `RefundedTeams` | zgłoszenia odrzucone, którym zwrócono wpłatę (status `Refunded` drużyny) |
+| `UnpaidTeams` | zgłoszenia oczekujące lub zaakceptowane bez potwierdzonej płatności; odrzucone i wycofane bez wpłaty się nie liczą |
+| `RefundedTeams` | zgłoszenia odrzucone albo wycofane, którym zwrócono wpłatę (status `Refunded` drużyny) |
 | `CollectedAmount` | suma wpłat `Completed`, czyli pieniądze należne organizatorowi (zwrócone się nie liczą) |
 | `RefundedAmount` | suma wpłat `Refunded` |
 | `Currency` | `PLN` |

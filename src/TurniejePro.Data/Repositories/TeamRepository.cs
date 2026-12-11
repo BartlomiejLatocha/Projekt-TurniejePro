@@ -52,9 +52,12 @@ public class TeamRepository : Repository<Team>, ITeamRepository
             .ToListAsync(cancellationToken);
     }
 
+    // Wycofane zgłoszenie nie wraca do turnieju, więc zwalnia nazwę (KAN-366). Odrzucone ją trzyma: organizator może je przywrócić.
     public async Task<bool> ExistsByNameInTournamentAsync(Guid tournamentId, string name, CancellationToken cancellationToken = default)
     {
-        return await DbSet.AnyAsync(t => t.TournamentId == tournamentId && t.Name == name, cancellationToken);
+        return await DbSet.AnyAsync(
+            t => t.TournamentId == tournamentId && t.Name == name && t.Status != TeamRegistrationStatus.Withdrawn,
+            cancellationToken);
     }
 
     // Bez AsNoTracking: generowanie terminarza zapisuje numer grupy w pobranych drużynach.

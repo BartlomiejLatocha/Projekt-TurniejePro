@@ -140,6 +140,21 @@ public class TournamentPaymentSummaryTests
     }
 
     [Fact]
+    public void WithdrawnAfterPayment_IsRefunded_AndWithdrawnUnpaid_IsNotCounted()
+    {
+        // KAN-366: wycofane zgłoszenie liczy się jak odrzucone
+        var tournament = Paid(50m);
+        var paidThenWithdrawn = WithRefundedPayment(new Team("A", tournament.Id));
+        paidThenWithdrawn.Withdraw();
+        var unpaidWithdrawn = Accepted(new Team("B", tournament.Id));
+        unpaidWithdrawn.Withdraw();
+
+        var summary = TournamentPaymentSummary.For(tournament, [paidThenWithdrawn, unpaidWithdrawn]);
+
+        Assert.Equal(new TournamentPaymentSummary(5000, 0, 0, 1, 0, 5000, "PLN"), summary);
+    }
+
+    [Fact]
     public void TeamFromAnotherTournament_IsRejected()
     {
         var tournament = Paid(50m);
