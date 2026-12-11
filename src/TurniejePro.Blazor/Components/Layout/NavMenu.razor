@@ -79,9 +79,9 @@
 
 
 @code {
-    private void Logout()
+    private async Task Logout()
     {
-        Session.Clear();
+        await Session.LogoutAsync();
         Navigation.NavigateTo("/");
     }
 }

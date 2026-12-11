@@ -4,13 +4,21 @@ namespace TurniejePro.Blazor.Services;
 
 /// <summary>
 /// Dane zalogowanego użytkownika. Żyje w obwodzie (circuit) Blazor Server, a po odświeżeniu strony jest odtwarzana
-/// z pamięci przeglądarki (<see cref="SessionPersistence"/>). Sesja wygasa razem z tokenem: po tym czasie
-/// <see cref="Current"/> zwraca null, a komponenty dostają zdarzenie <see cref="Changed"/>.
+/// z pamięci przeglądarki (<see cref="SessionPersistence"/>).
+/// <para>
+/// Access token jest odświeżany refresh tokenem (KAN-355) pod koniec swojego czasu życia, tak żeby sesja nie kończyła się
+/// po godzinie pracy. Sesja wygasa dopiero wtedy, gdy odświeżenie się nie uda albo API odrzuci refresh token.
+/// </para>
 /// </summary>
-public sealed class AuthSession : IDisposable
+public sealed class AuthSession(AuthApiClient auth) : IDisposable
 {
+    // Odświeżamy co najwyżej 5 minut przed końcem; przy krótkim tokenie (np. w testach) bierzemy 1/5 czasu życia.
+    private static readonly TimeSpan MaxRefreshLead = TimeSpan.FromMinutes(5);
+
     private AuthResponse? session;
+    private Timer? refreshTimer;
     private Timer? expiryTimer;
+    private bool refreshing;
 
     /// <summary>Bieżąca sesja albo null, gdy nikt nie jest zalogowany lub token wygasł.</summary>
     public AuthResponse? Current => session is { } active && active.ExpiresAt > DateTimeOffset.UtcNow ? active : null;
@@ -21,8 +29,8 @@ public sealed class AuthSession : IDisposable
     public bool WasExpired { get; private set; }
 
     /// <summary>
-    /// Zgłaszane po zalogowaniu, wylogowaniu i wygaśnięciu, żeby komponenty mogły się odświeżyć.
-    /// Komponenty obsługują je przez InvokeAsync, bo wygaśnięcie przychodzi z wątku timera.
+    /// Zgłaszane po zalogowaniu, odświeżeniu, wylogowaniu i wygaśnięciu, żeby komponenty mogły się odświeżyć.
+    /// Komponenty obsługują je przez InvokeAsync, bo zdarzenia przychodzą z wątku timera.
     /// </summary>
     public event Action? Changed;
 
@@ -33,25 +41,78 @@ public sealed class AuthSession : IDisposable
     }
 
     /// <summary>
-    /// Odtwarza sesję zapisaną w przeglądarce po odświeżeniu. Zwraca false, gdy token już wygasł.
+    /// Odtwarza sesję zapisaną w przeglądarce po odświeżeniu strony. Gdy access token już wygasł, próbuje go odświeżyć
+    /// refresh tokenem. Zwraca false, gdy sesji nie da się przywrócić.
     /// </summary>
-    public bool Restore(AuthResponse response)
+    public async Task<bool> RestoreAsync(AuthResponse saved, CancellationToken cancellationToken = default)
     {
-        if (response.ExpiresAt <= DateTimeOffset.UtcNow)
+        if (saved.ExpiresAt > DateTimeOffset.UtcNow)
         {
-            WasExpired = true;
-            Changed?.Invoke();
+            SetSession(saved);
+            return true;
+        }
+
+        session = saved;
+        if (await RefreshAsync(cancellationToken))
+        {
+            return true;
+        }
+
+        Expire();
+        return false;
+    }
+
+    /// <summary>
+    /// Odświeża access token refresh tokenem (rotacja po stronie API). Zwraca false, gdy odświeżenie się nie udało.
+    /// Odrzucony refresh token (401) kończy sesję od razu; błąd sieci zostawia sesję do jej wygaśnięcia.
+    /// </summary>
+    public async Task<bool> RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        if (refreshing || session?.RefreshToken is not { } refreshToken)
+        {
             return false;
         }
 
-        SetSession(response);
-        return true;
+        refreshing = true;
+        try
+        {
+            var outcome = await auth.RefreshAsync(refreshToken, cancellationToken);
+            if (outcome.Response is { } fresh)
+            {
+                SetSession(fresh);
+                return true;
+            }
+
+            if (outcome.Rejected)
+            {
+                Expire();
+            }
+
+            return false;
+        }
+        finally
+        {
+            refreshing = false;
+        }
+    }
+
+    /// <summary>
+    /// Wylogowanie: czyści sesję lokalnie od razu, a potem unieważnia refresh token w API (KAN-355).
+    /// </summary>
+    public async Task LogoutAsync(CancellationToken cancellationToken = default)
+    {
+        var refreshToken = session?.RefreshToken;
+        Clear();
+
+        if (refreshToken is not null)
+        {
+            await auth.LogoutAsync(refreshToken, cancellationToken);
+        }
     }
 
     public void Clear()
     {
-        expiryTimer?.Dispose();
-        expiryTimer = null;
+        DisposeTimers();
         session = null;
         Changed?.Invoke();
     }
@@ -68,26 +129,44 @@ public sealed class AuthSession : IDisposable
         Current is not null
         && (IsInRole(RoleNames.Admin) || (ownerId is { } id && id == Current.UserId));
 
-    public void Dispose() => expiryTimer?.Dispose();
+    public void Dispose() => DisposeTimers();
 
     private void SetSession(AuthResponse response)
     {
         session = response;
-        ScheduleExpiry(response.ExpiresAt);
+        ScheduleTimers(response.ExpiresAt);
         Changed?.Invoke();
     }
 
-    private void ScheduleExpiry(DateTimeOffset expiresAt)
+    private void ScheduleTimers(DateTimeOffset expiresAt)
     {
-        expiryTimer?.Dispose();
+        DisposeTimers();
 
-        var due = expiresAt - DateTimeOffset.UtcNow;
-        if (due < TimeSpan.Zero)
+        var remaining = expiresAt - DateTimeOffset.UtcNow;
+        if (remaining < TimeSpan.Zero)
         {
-            due = TimeSpan.Zero;
+            remaining = TimeSpan.Zero;
         }
 
-        expiryTimer = new Timer(_ => Expire(), null, due, Timeout.InfiniteTimeSpan);
+        if (session?.RefreshToken is not null)
+        {
+            var lead = TimeSpan.FromTicks(Math.Min(remaining.Ticks / 5, MaxRefreshLead.Ticks));
+            refreshTimer = new Timer(_ => RefreshInBackground(), null, remaining - lead, Timeout.InfiniteTimeSpan);
+        }
+
+        expiryTimer = new Timer(_ => Expire(), null, remaining, Timeout.InfiniteTimeSpan);
+    }
+
+    private async void RefreshInBackground()
+    {
+        try
+        {
+            await RefreshAsync();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            // Błąd sieci: sesja zostaje, a jeśli odświeżenie się nie uda, wygaśnie we własnym terminie.
+        }
     }
 
     private void Expire()
@@ -97,8 +176,17 @@ public sealed class AuthSession : IDisposable
             return;
         }
 
+        DisposeTimers();
         session = null;
         WasExpired = true;
         Changed?.Invoke();
+    }
+
+    private void DisposeTimers()
+    {
+        refreshTimer?.Dispose();
+        refreshTimer = null;
+        expiryTimer?.Dispose();
+        expiryTimer = null;
     }
 }

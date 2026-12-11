@@ -15,6 +15,25 @@ public sealed class AuthApiClient(HttpClient http)
     public Task<AuthOutcome> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default) =>
         SendAsync("api/v1/auth/login", request, cancellationToken);
 
+    public Task<AuthOutcome> RefreshAsync(string refreshToken, CancellationToken cancellationToken = default) =>
+        SendAsync("api/v1/auth/refresh", new RefreshRequest(refreshToken), cancellationToken);
+
+    /// <summary>
+    /// Unieważnia refresh token w API (KAN-355). Błąd sieci jest pomijany: lokalne wylogowanie już się odbyło,
+    /// a skradziony token i tak wygaśnie.
+    /// </summary>
+    public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("api/v1/auth/logout", new RefreshRequest(refreshToken), cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            // Brak połączenia z API: nic więcej nie da się zrobić po stronie klienta.
+        }
+    }
+
     private async Task<AuthOutcome> SendAsync<T>(string url, T request, CancellationToken cancellationToken)
     {
         try
@@ -28,7 +47,9 @@ public sealed class AuthApiClient(HttpClient http)
                     : AuthOutcome.Success(auth);
             }
 
-            return AuthOutcome.Failure(await DescribeErrorAsync(response, cancellationToken));
+            return AuthOutcome.Failure(
+                await DescribeErrorAsync(response, cancellationToken),
+                rejected: response.StatusCode == HttpStatusCode.Unauthorized);
         }
         catch (HttpRequestException)
         {
@@ -66,9 +87,10 @@ public sealed class AuthApiClient(HttpClient http)
 /// <summary>
 /// Wynik wywołania API: albo odpowiedź z tokenem, albo komunikat dla użytkownika.
 /// </summary>
-public sealed record AuthOutcome(AuthResponse? Response, string? ErrorMessage)
+/// <param name="Rejected">Prawda, gdy API odrzuciło token (401). Odróżnia to błąd sieci od wygaśnięcia sesji (KAN-355).</param>
+public sealed record AuthOutcome(AuthResponse? Response, string? ErrorMessage, bool Rejected = false)
 {
     public static AuthOutcome Success(AuthResponse response) => new(response, null);
 
-    public static AuthOutcome Failure(string message) => new(null, message);
+    public static AuthOutcome Failure(string message, bool rejected = false) => new(null, message, rejected);
 }
