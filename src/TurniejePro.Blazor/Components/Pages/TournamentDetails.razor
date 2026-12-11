@@ -58,7 +58,8 @@ else
                     {
                         <div class="alert alert-warning w-100 mb-2" role="status">
                             Na decyzję czeka @PendingTeamsText(), w tym opłaconych: @paidPendingTeamsCount.
-                            Przed wygenerowaniem terminarza zdecyduj o nich, bo nie wejdą do terminarza.
+                            Terminarz można wygenerować dopiero, gdy każde zgłoszenie zostanie zaakceptowane albo odrzucone
+                            (odrzucenie opłaconego zwraca wpisowe).
                             <a href="/tournaments/@TournamentId/teams">Przejdź do zgłoszeń drużyn</a>
                         </div>
                     }
@@ -72,7 +73,7 @@ else
                                 <label class="small mb-0" for="days-between">Co ile dni</label>
                                 <input id="days-between" type="number" min="1" max="60" class="form-control form-control-sm" style="width:90px" value="@daysBetweenText" @onchange="e => daysBetweenText = e.Value?.ToString() ?? string.Empty" />
                             </div>
-                            <button type="button" class="btn btn-primary" disabled="@isBusy" @onclick="() => confirmAction = ManagementAction.Generate">Generuj terminarz</button>
+                            <button type="button" class="btn btn-primary" disabled="@(isBusy || pendingTeamsCount > 0)" @onclick="() => confirmAction = ManagementAction.Generate">Generuj terminarz</button>
                         }
                         <a class="btn btn-outline-secondary" href="/tournaments/@TournamentId/edit">Edytuj turniej</a>
                         @if (canChangeLifecycle)
@@ -315,9 +316,7 @@ else
 
     private string ConfirmText(ManagementAction action) => action switch
     {
-        ManagementAction.Generate => pendingTeamsCount > 0
-            ? $"Wygenerować terminarz dla zaakceptowanych drużyn? Oczekujące zgłoszenia ({PendingTeamsText()}) nie wejdą do terminarza."
-            : "Wygenerować terminarz dla zaakceptowanych drużyn?",
+        ManagementAction.Generate => "Wygenerować terminarz dla zaakceptowanych drużyn? Turniej się rozpocznie i zapisy zostaną zamknięte.",
         ManagementAction.Delete => paidTeamsCount > 0
             ? $"Liczba drużyn z opłaconym wpisowym: {paidTeamsCount}. Wpłaty zostaną zwrócone przez PayPal, zanim turniej zostanie usunięty."
             : "Usunąć turniej? Tej operacji nie da się cofnąć.",
@@ -369,7 +368,7 @@ else
             .Where(t => t.Status == TeamRegistrationStatus.Accepted)
             .ToList();
 
-        // Zgłoszenia czekające na decyzję nie wejdą do terminarza, więc organizator musi je widzieć przed generowaniem.
+        // Przy zgłoszeniach czekających na decyzję API nie wygeneruje terminarza (KAN-346), więc przycisk jest wyłączony z wyjaśnieniem.
         var pendingTeams = (teams ?? Array.Empty<TeamResponse>())
             .Where(t => t.Status == TeamRegistrationStatus.Pending)
             .ToList();
@@ -410,6 +409,6 @@ else
     };
 
     private static string ScoringText(ScoringRulesRequest rules) => rules.AllowDraws
-        ? $"wygrana {rules.PointsForWin}, remis {rules.PointsForDraw}, porażka {rules.PointsForLoss}"
-        : $"wygrana {rules.PointsForWin}, porażka {rules.PointsForLoss} (bez remisów)";
+        ? $"wygrana {PointsFormatter.Format(rules.PointsForWin)}, remis {PointsFormatter.Format(rules.PointsForDraw)}, porażka {PointsFormatter.Format(rules.PointsForLoss)}"
+        : $"wygrana {PointsFormatter.Format(rules.PointsForWin)}, porażka {PointsFormatter.Format(rules.PointsForLoss)} (bez remisów)";
 }

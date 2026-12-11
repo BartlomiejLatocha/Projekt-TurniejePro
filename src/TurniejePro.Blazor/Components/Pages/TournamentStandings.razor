@@ -30,7 +30,7 @@ else
         @if (tournament.Format != TournamentFormat.Cup)
         {
             var rules = tournament.ScoringRules;
-            <p class="text-muted">Punkty: wygrana @rules.PointsForWin, @(rules.AllowDraws ? $"remis {rules.PointsForDraw}, " : "")porażka @rules.PointsForLoss. Przy równej liczbie punktów decyduje bilans bramek, potem bramki zdobyte i mecze bezpośrednie.</p>
+            <p class="text-muted">Punkty: wygrana @PointsFormatter.Format(rules.PointsForWin), @(rules.AllowDraws ? $"remis {PointsFormatter.Format(rules.PointsForDraw)}, " : "")porażka @PointsFormatter.Format(rules.PointsForLoss). Przy równej liczbie punktów decyduje bilans bramek, potem bramki zdobyte i mecze bezpośrednie.</p>
         }
     }
 
@@ -87,7 +87,7 @@ else
                                 <td class="text-center">@row.Lost</td>
                                 <td class="text-center">@row.GoalsFor:@row.GoalsAgainst</td>
                                 <td class="text-center">@FormatDifference(row.GoalDifference)</td>
-                                <td class="text-center"><strong>@row.Points</strong></td>
+                                <td class="text-center"><strong>@PointsFormatter.Format(row.Points)</strong></td>
                             </tr>
                         }
                     </tbody>

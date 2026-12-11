@@ -156,6 +156,18 @@ public class RefreshTokenRotationTests(ClockedWebApplicationFactory factory) : I
     }
 
     [Fact]
+    public async Task ManyParallelRefreshesWithSameToken_AllSucceed_WithDistinctNewTokens()
+    {
+        var auth = await RegisterAsync();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => PostRefreshAsync(auth.RefreshToken!)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var newTokens = await Task.WhenAll(responses.Select(async r => (await r.Content.ReadFromJsonAsync<AuthResponse>())!.RefreshToken));
+        Assert.Equal(newTokens.Length, newTokens.Distinct().Count());
+    }
+
+    [Fact]
     public async Task RefreshedAccessToken_WorksForProtectedEndpoint()
     {
         var auth = await RegisterAsync();
@@ -221,6 +233,9 @@ public class ClockedWebApplicationFactory : CustomWebApplicationFactory
     public const int GraceSeconds = 60;
 
     public ManualClock Clock { get; } = new(DateTimeOffset.UtcNow);
+
+    // Klasa ma test równoległego odświeżania, a wspólne połączenie w pamięci nie znosi równoległych żądań
+    protected override bool UseFileDatabase => true;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

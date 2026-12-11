@@ -147,6 +147,18 @@ Przy edycji `description: null` (albo brak pola) **nie zmienia** opisu, a `""` g
 Osobnego terminu zgłoszeń nie ma: zgłoszenia przyjmowane są do chwili rozpoczęcia turnieju. Do limitu liczą się zgłoszenia oczekujące i zaakceptowane (`Tournament.ActiveTeamsCount`). **Odrzucone i wycofane zgłoszenie zwalnia miejsce**, więc po odrzuceniu albo wycofaniu drużyny w pełnym turnieju można zgłosić kolejną. Nazwa drużyny musi być unikalna w turnieju (`400` „Nazwa drużyny zajęta”); wycofane zgłoszenie zwalnia nazwę, odrzucone nie (organizator może je przywrócić). Tę samą liczbę sprawdza zmiana limitu w `PUT /api/v1/tournaments/{id}`: nowy limit nie może być mniejszy niż liczba zgłoszeń oczekujących i zaakceptowanych.
 
 
+### Dane kontaktowe drużyny
+
+`TeamResponse.ContactEmail` i `TeamResponse.CaptainId` to dane osobowe, a `GET /api/v1/teams/{id}` i `GET /api/v1/teams/tournament/{id}` są publiczne. Oba pola wypełniamy tylko dla kapitana tej drużyny, organizatora turnieju i admina; osoba niezalogowana i obcy użytkownik dostają `null` (KAN-348). Na liście drużyn kapitan widzi kontakt tylko swojej drużyny. Testy: `TeamContactVisibilityIntegrationTests` (anonim, obcy, kapitan, organizator, admin).
+
+### Usunięcie turnieju z opłaconymi drużynami
+
+`DELETE /api/v1/tournaments/{id}` przed usunięciem zwraca w PayPalu wpisowe każdej opłaconej drużyny. Kody: `204` usunięto, `400` turniej rozpoczęty, `403` brak uprawnień, `404` brak turnieju, `502` PayPal nie wykonał zwrotu (turniej zostaje, zwroty, które przeszły, są zapisane). Szczegóły: [payments.md](payments.md#usunięcie-turnieju-z-opłaconymi-drużynami-kan-343).
+
+### Punktacja
+
+`ScoringRulesRequest.PointsForWin`, `PointsForDraw` i `PointsForLoss` są typu `decimal` (0–99, najwyżej dwie cyfry po przecinku, np. `0.5`); błędna wartość daje `400`. W JSON to zwykła liczba (`3`, `0.5`). Punkty w tabeli i statystykach (`Points`) też są `decimal`.
+
 ### Wycofanie zgłoszenia
 
 `PATCH /api/v1/teams/{id}/withdraw` (tylko kapitan drużyny) zwraca `TeamResponse` ze statusem `Withdrawn` (`TeamRegistrationStatus = 4`). Wycofanie jest dozwolone przed startem turnieju dla zgłoszeń oczekujących i zaakceptowanych; opłacone wpisowe wraca automatycznie (`paymentStatus: Refunded`).
@@ -263,3 +275,4 @@ Nazwy typów i ścieżki w wierszach „do wykonania" są propozycjami. Właści
 | `TODO` | Wspólne typy DTO w projekcie `TurniejePro.Contracts`; konwencje z tego dokumentu | `TODO` |
 | 2026-10-27 | Atrybuty walidacji na parametrach rekordów `*Request`, bez prefiksu `property:` (z prefiksem MVC kończy żądanie błędem 500). Formularze Blazora mają własne modele walidacji | `TODO` |
 | 2026-11-14 | Wyjątki domenowe (`NotFoundException`, `ConflictException`, `BusinessRuleException`) i jeden globalny `IExceptionHandler` zamiast `try/catch` w kontrolerach; wszystkie błędy jako ProblemDetails z polskim tytułem | KAN-303 |
+| 11.12.2026 | Punkty w `ScoringRulesRequest`, `StandingsRowResponse` i `TeamStatisticsResponse` zmienione z `int` na `decimal` (punktacja ułamkowa). Zmiana typu pola, ale w JSON liczby całkowite wyglądają tak samo; API i Blazor wdrażamy razem | FIX-4 |

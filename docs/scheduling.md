@@ -88,6 +88,8 @@ Kolejności dat między rundami nie wymuszamy: przełożona kolejka może wypaś
 
 Wygenerowanie terminarza rozpoczyna turniej, więc **nie można** przyjmować nowych zgłoszeń (`RegistrationBlockReason.TournamentStarted`) ani akceptować i odrzucać oczekujących (`400`). Żeby zmienić skład drużyn, organizator usuwa terminarz (dopóki nie ma wyników) i generuje go ponownie.
 
+Dlatego terminarza **nie da się wygenerować**, dopóki w turnieju są zgłoszenia oczekujące (`400` z liczbą oczekujących i opłaconych). Tak samo działa ręczny start. Inaczej opłacona drużyna czekająca na decyzję zostałaby bez miejsca i bez zwrotu. Organizator najpierw akceptuje albo odrzuca każde zgłoszenie (odrzucenie opłaconego zwraca wpisowe), szczegóły: [payments.md](payments.md#oczekujące-zgłoszenia-a-start-turnieju-kan-346).
+
 ## Cykl życia turnieju
 
 Ustalenia z KAN-290. Statusy: Szkic → Zapisy → W trakcie → Zakończony.
@@ -96,7 +98,7 @@ Ustalenia z KAN-290. Statusy: Szkic → Zapisy → W trakcie → Zakończony.
 |---|---|
 | Otwarcie zapisów (`PATCH …/open-registration`) | Szkic → Zapisy |
 | Wygenerowanie terminarza (`POST …/schedule`) | Szkic lub Zapisy → **W trakcie**. Zapisy się zamykają, format, limit drużyn i punktacja zostają zablokowane |
-| Ręczny start (`PATCH …/start`) | tylko gdy terminarz już istnieje (np. wygenerowany przed tą zmianą), inaczej `400`. Zwykle niepotrzebny |
+| Ręczny start (`PATCH …/start`) | tylko gdy terminarz już istnieje (np. wygenerowany przed tą zmianą) i nie ma zgłoszeń oczekujących, inaczej `400`. Zwykle niepotrzebny |
 | Usunięcie terminarza bez wyników (`DELETE …/schedule`) | W trakcie → **Zapisy** |
 | Wpisanie ostatniego brakującego wyniku | W trakcie → **Zakończony** (automatycznie) |
 
@@ -179,3 +181,5 @@ Kontrakty: `TurniejePro.Contracts.Matches` (`ScheduleResponse`, `ScheduleRoundRe
 | 21.11.2026 | Edycja turnieju według statusu: Szkic – wszystko, Zapisy – nazwa, termin, limit, W trakcie – nazwa, Zakończony – nic; admin pomija ograniczenia statusu, ale nie reguły spójności | KAN-290 |
 | 28.11.2026 | Daty rund: data rundy = ScheduledAt jej meczów; automat przy generowaniu (data 1. rundy + odstęp) i zmiana daty jednej rundy; nie wcześniej niż koniec zapisów, nie dla rund z wynikami | KAN-332 |
 | 11.12.2026 | Opis turnieju: zwykły tekst do 2000 znaków; organizator zmienia go w szkicu, zapisach i w trakcie, po zakończeniu tylko admin; `null` w edycji = bez zmian, pusty tekst usuwa opis | opis turnieju |
+| 11.12.2026 | Generowanie terminarza i ręczny start wymagają rozpatrzenia wszystkich zgłoszeń oczekujących (wariant b: blokada `400`, bez automatycznego odrzucania) | KAN-346 |
+| 11.12.2026 | Punktacja może być ułamkowa (najwyżej 2 cyfry po przecinku, 0–99), np. szachy 1 / 0,5 / 0 | FIX-4 |

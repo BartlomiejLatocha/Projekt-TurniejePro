@@ -13,9 +13,9 @@ namespace TurniejePro.Contracts.Tournaments;
 public sealed record DisciplineDefinition(
     string Code,
     string Name,
-    int PointsForWin,
-    int PointsForDraw,
-    int PointsForLoss,
+    decimal PointsForWin,
+    decimal PointsForDraw,
+    decimal PointsForLoss,
     bool AllowDraws);
 
 /// <summary>
@@ -28,7 +28,7 @@ public static class DisciplineCatalog
         new("football", "Piłka nożna", 3, 1, 0, true),
         new("basketball", "Koszykówka", 2, 0, 1, false),
         new("volleyball", "Siatkówka", 3, 0, 0, false),
-        new("chess", "Szachy", 2, 1, 0, true),
+        new("chess", "Szachy", 1, 0.5m, 0, true),
         new("esports", "E-sport", 3, 1, 0, true)
     ];
 

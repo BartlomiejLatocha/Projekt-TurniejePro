@@ -41,6 +41,9 @@ internal static class TournamentExportTables
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
+    // Punkty mogą być ułamkowe (np. 2.5 w szachach); całkowite bez części dziesiętnej
+    private static string Number(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
     private static string GroupLetter(int? group) =>
         group is { } number ? ((char)('A' + number - 1)).ToString() : string.Empty;
 

@@ -260,7 +260,7 @@ Skutki wycofania:
 
 Testy: `TeamWithdrawalIntegrationTests` (endpoint) i `TeamWithdrawalPaymentsIntegrationTests` (podsumowanie wpłat, płatność rozpoczęta przed wycofaniem, widok kapitana, nazwa i miejsce).
 
-### Usunięcie turnieju z opłaconymi drużynami
+### Usunięcie turnieju z opłaconymi drużynami (KAN-343)
 
 `DELETE /api/v1/tournaments/{id}` (organizator turnieju, admin) najpierw zwraca w PayPalu każdą opłaconą drużynę, a dopiero potem kasuje turniej (drużyny i płatności znikają kaskadowo, więc bez zwrotu pieniądze zostałyby u nas bez śladu).
 
@@ -274,7 +274,15 @@ Testy: `TeamWithdrawalIntegrationTests` (endpoint) i `TeamWithdrawalPaymentsInte
 | Opłacone drużyny, zwroty przyjęte | `204`, turniej usunięty |
 | PayPal odmówi zwrotu albo nie odpowiada | `502`, turniej i płatności bez zmian; zwroty, które już przeszły, zostają zapisane, a ponowne usunięcie wyśle te same `PayPal-Request-Id` |
 
-Potwierdzenie w panelu organizatora podaje liczbę drużyn z opłaconym wpisowym i informuje, że wpłaty zostaną zwrócone przez PayPal. Testy: `TournamentDeleteWithPaymentsIntegrationTests`.
+Wybrany jest wariant „najpierw zwrot, potem usunięcie”, a nie blokada usunięcia: organizator nie musi ręcznie odrzucać każdej drużyny, a żadna wpłata nie znika bez zwrotu. Drużyny nieopłacone, odrzucone i wycofane (ich wpłaty zwrócono wcześniej) nie wymagają kontaktu z PayPalem. Zamówienie rozpoczęte przed usunięciem, ale niepotwierdzone, nie pobierze już pieniędzy, bo potwierdzenie dla nieistniejącej drużyny daje `404`.
+
+Potwierdzenie w panelu organizatora podaje liczbę drużyn z opłaconym wpisowym i informuje, że wpłaty zostaną zwrócone przez PayPal. Testy: `TournamentDeleteWithPaymentsIntegrationTests` (opłacona, nieopłacona, zwrócona, odrzucona, kilka drużyn naraz, błąd PayPala przy drugiej drużynie i ponowienie, rozpoczęte zamówienie, brak uprawnień).
+
+### Oczekujące zgłoszenia a start turnieju (KAN-346)
+
+Start turnieju zamyka rozpatrywanie zgłoszeń (akceptacja i odrzucenie dają potem `400`). Gdyby turniej wystartował z oczekującym, opłaconym zgłoszeniem, drużyna zostałaby bez miejsca i bez zwrotu. Dlatego **wygenerowanie terminarza** (`POST /api/v1/tournaments/{id}/schedule`) i **ręczny start** (`PATCH /api/v1/tournaments/{id}/start`) zwracają `400`, dopóki w turnieju są zgłoszenia oczekujące (opłacone i nieopłacone). Komunikat podaje ich liczbę i liczbę opłaconych, np. „Najpierw rozpatrz zgłoszenia czekające na decyzję: 1 (w tym opłaconych: 1)…”. Organizator akceptuje zgłoszenie (drużyna wchodzi do terminarza) albo je odrzuca (opłacone dostaje zwrot), a potem generuje terminarz.
+
+Wybrany jest wariant (b) z zadania (blokada), a nie automatyczne odrzucenie: decyzja o każdej drużynie zostaje u organizatora, a zwrot następuje tylko po jego świadomym odrzuceniu. Testy: `PendingTeamsAtStartIntegrationTests`, `ScheduleIntegrationTests`.
 
 ### Przycisk PayPal w Blazorze (KAN-307)
 
@@ -432,3 +440,5 @@ Na czystej bazie, w trybie `Sandbox`:
 | 28.11.2026 | Kolejność: zgłoszenie → płatność → akceptacja; odrzucenie opłaconego = zwrot | KAN-282 |
 | 28.11.2026 | Opłata zmieniana tylko w szkicu; kwoty w groszach w bazie, w złotych w API; waluta PLN | KAN-282 |
 | 28.11.2026 | Tryb `Fake` (atrapa PayPala) domyślny w Development i w testach | KAN-282 |
+| 11.12.2026 | Usunięcie turnieju: najpierw zwrot wszystkich opłaconych zgłoszeń, potem usunięcie; błąd PayPala = `502` i turniej zostaje | KAN-343 |
+| 11.12.2026 | Generowanie terminarza i ręczny start zablokowane (`400`), dopóki są oczekujące zgłoszenia; komunikat podaje liczbę opłaconych | KAN-346 |

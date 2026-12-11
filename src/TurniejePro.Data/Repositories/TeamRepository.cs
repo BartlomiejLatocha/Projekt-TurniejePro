@@ -66,7 +66,9 @@ public class TeamRepository : Repository<Team>, ITeamRepository
         TeamRegistrationStatus status,
         CancellationToken cancellationToken = default)
     {
+        // Płatności są potrzebne m.in. do komunikatu o opłaconych zgłoszeniach oczekujących przy generowaniu terminarza
         return await DbSet
+            .Include(t => t.Payments)
             .Where(t => t.TournamentId == tournamentId && t.Status == status)
             .ToListAsync(cancellationToken);
     }

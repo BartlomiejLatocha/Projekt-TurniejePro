@@ -44,7 +44,7 @@ public sealed record TeamStatisticsResponse(
     int GoalsFor,
     int GoalsAgainst,
     int GoalDifference,
-    int Points,
+    decimal Points,
     double? WinPercentage,
     double? AverageGoalsFor,
     double? AverageGoalsAgainst,

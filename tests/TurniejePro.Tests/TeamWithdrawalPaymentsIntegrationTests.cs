@@ -182,25 +182,4 @@ public class TeamWithdrawalPaymentsIntegrationTests(CustomWebApplicationFactory 
         AuthenticateAs(OrganizerId);
         return (await Client.GetFromJsonAsync<PaymentSummaryResponse>($"/api/v1/tournaments/{tournamentId}/payments/summary"))!;
     }
-
-    private async Task<(Guid TeamId, Guid CaptainId)> AddTeamAsync(Guid tournamentId)
-    {
-        var captainId = Guid.NewGuid();
-        AuthenticateAs(captainId);
-        var response = await Client.PostAsJsonAsync("/api/v1/teams", new CreateTeamRequest(
-            TournamentId: tournamentId,
-            Name: $"Drużyna {Guid.NewGuid():N}"[..16],
-            ContactEmail: null,
-            Players: TeamTestData.OnePlayer()));
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return ((await response.Content.ReadFromJsonAsync<TeamResponse>())!.Id, captainId);
-    }
-
-    private async Task PayAsync(Guid teamId, Guid captainId)
-    {
-        AuthenticateAs(captainId);
-        var order = await (await Client.PostAsync(OrderUrl(teamId), null)).Content.ReadFromJsonAsync<PaymentOrderResponse>();
-        var capture = await Client.PostAsJsonAsync(CaptureUrl(teamId), new CapturePaymentRequest(order!.OrderId));
-        Assert.Equal(HttpStatusCode.OK, capture.StatusCode);
-    }
 }
