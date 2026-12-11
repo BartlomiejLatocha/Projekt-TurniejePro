@@ -17,7 +17,7 @@ Globalne role zostają tylko dwie: zwykły użytkownik i administrator.
 
 ## Mechanizm
 
-- **Uwierzytelnianie:** token JWT (Bearer) wydawany przez `POST /api/v1/auth/login` i `POST /api/v1/auth/register`. Klient wysyła go w nagłówku `Authorization: Bearer <token>`.
+- **Uwierzytelnianie:** token JWT (Bearer) wydawany przez `POST /api/v1/auth/login`, `POST /api/v1/auth/register` i `POST /api/v1/auth/refresh`. Klient wysyła go w nagłówku `Authorization: Bearer <token>`. Odświeżanie i wylogowanie: [Odświeżanie tokena i wylogowanie](#odświeżanie-tokena-i-wylogowanie).
 - **Autoryzacja:** polityki ASP.NET Core nazwane od czynności. Kontrolery odwołują się do **polityk**, a nie bezpośrednio do ról.
   - Polityki bez zasobu (np. „zalogowany”) działają przez atrybut `[Authorize(Policy = ...)]`.
   - Polityki zależne od zasobu (np. „organizator tego turnieju”) sprawdza kontroler po wczytaniu zasobu, przez `IAuthorizationService` i handler wymagania (szczegóły w sekcji [Reguły oparte o zasób](#reguły-oparte-o-zasób)).
@@ -31,7 +31,7 @@ Globalne role zostają tylko dwie: zwykły użytkownik i administrator.
 | `role` | jedna wartość na każdą globalną rolę użytkownika |
 | `jti` | unikalny identyfikator tokenu |
 
-- **Konfiguracja:** sekcja `Jwt` w `appsettings.json` (`Issuer`, `Audience`, `ExpiresMinutes`). Klucz `Jwt:Key` jest przechowywany w User Secrets i nigdy nie trafia do repozytorium.
+- **Konfiguracja:** sekcja `Jwt` w `appsettings.json` (`Issuer`, `Audience`, `ExpiresMinutes`, opcjonalnie `RefreshTokenDays` i `RefreshTokenReuseGraceSeconds`). Klucz `Jwt:Key` jest przechowywany w User Secrets i nigdy nie trafia do repozytorium.
 
 ## Role globalne
 
@@ -105,7 +105,7 @@ Polityki `ManageTournaments`, `AcceptApplications` (dziś: organizator globalny)
 
 Endpointy z `[AllowAnonymous]` (lub `.AllowAnonymous()`):
 
-- `POST /api/v1/auth/register` i `POST /api/v1/auth/login`,
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh` i `POST /api/v1/auth/logout`,
 - `GET /api/v1/health`,
 - `/openapi/v1.json` (`MapOpenApi().AllowAnonymous()`),
 - hub SignalR `/hubs/tournaments` (`[AllowAnonymous]` na `TournamentHub`; klient tylko słucha, wyniki zapisuje się przez REST),
@@ -118,6 +118,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | Endpoint | Polityka |
 |---|---|
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | `AllowAnonymous`, limit prób na adres IP (`429`) |
+| `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout` | `AllowAnonymous` (uprawnienie daje sam refresh token) |
 | `GET /api/v1/auth/me` | `Authenticated` |
 | `GET /api/v1/me/tournaments`, `GET /api/v1/me/teams` | `Authenticated` (każdy widzi tylko swoje: `OrganizerId` / `CaptainId` równe `sub`, także admin) |
 | `GET /api/v1/health` | `AllowAnonymous` |
@@ -200,6 +201,24 @@ Zasady:
 Turnieje i drużyny są publiczne, więc dla cudzego zasobu zwracamy `403`, a nie `404`: ukrywanie jego istnienia nic nie daje.
 
 Przy logowaniu „nie ma takiego użytkownika” i „złe hasło” zwracają **ten sam** `401`, żeby nie ujawniać, które adresy e-mail mają konta.
+
+## Odświeżanie tokena i wylogowanie
+
+Access token (JWT) jest ważny `Jwt:ExpiresMinutes` (60 minut). Żeby sesja nie kończyła się w trakcie pracy, logowanie i rejestracja zwracają też refresh token (`AuthResponse.RefreshToken`), a Blazor odświeża access token kilka minut przed jego wygaśnięciem.
+
+| Endpoint | Działanie | Odpowiedzi |
+|---|---|---|
+| `POST /api/v1/auth/refresh` | Przyjmuje `{ "refreshToken": "..." }`, unieważnia go i zwraca nowy `AuthResponse` z nowym access i refresh tokenem (rotacja). | `200`; `400` pusty token; `401` token nieznany, wygasły, unieważniony albo konto usunięte |
+| `POST /api/v1/auth/logout` | Unieważnia podany refresh token. Publiczny, bo access token może już być wygasły. | zawsze `204` (także dla nieznanego lub już unieważnionego tokena) |
+
+- **Przechowywanie:** w tabeli `RefreshTokens` jest tylko skrót SHA-256 tokena, nigdy jego wartość. Token jest ważny `Jwt:RefreshTokenDays` dni (domyślnie 30, zakres 1–365).
+- **Rotacja:** każde odświeżenie unieważnia stary token (`RevokedAt`) i oznacza go jako zamieniony (`ReplacedAt`).
+- **Wykrycie kradzieży:** ponowne użycie unieważnionego tokena oznacza, że ktoś inny też go ma. API zwraca wtedy `401` i unieważnia **wszystkie** aktywne tokeny użytkownika, więc złodziej i właściciel muszą zalogować się ponownie.
+- **Karencja dla kart przeglądarki:** Blazor trzyma sesję w `localStorage`, więc kilka kart dzieli jeden refresh token i odświeża go prawie w tej samej chwili. Token zamieniony przy rotacji można użyć jeszcze raz przez `Jwt:RefreshTokenReuseGraceSeconds` sekund (domyślnie 60, zakres 0–600, 0 wyłącza). Kolejna karta dostaje wtedy własny nowy token, a pozostałe tokeny zostają ważne. Po tym czasie ponowne użycie to kradzież.
+- **Wylogowanie nie ma karencji:** token unieważniony wylogowaniem nie ma `ReplacedAt`, więc odrzucamy go od razu. Wylogowanie tokena zamienionego chwilę wcześniej odbiera mu karencję. Wylogowanie unieważnia tylko podany token; inne urządzenia i karty z własnymi tokenami zostają zalogowane.
+- **Wygasły token:** `401` bez unieważniania pozostałych tokenów (to zwykłe wygaśnięcie, a nie kradzież).
+- **Bez limitu prób:** refresh i logout nie mają limitu z [Limit prób logowania i rejestracji](#limit-prób-logowania-i-rejestracji); tokena (32 losowe bajty) nie da się odgadnąć.
+- **Testy:** `tests/TurniejePro.Tests/RefreshTokenIntegrationTests.cs` (podstawy) i `RefreshTokenRotationTests.cs` (zegar testowy: wygaśnięcie, karencja, kradzież, wylogowanie, równoległe odświeżenia).
 
 ## Polityka haseł
 
@@ -291,3 +310,4 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | 14.11.2026 | Dla cudzego zasobu zwracamy `403`, a nie `404` | KAN-278 |
 | 11.12.2026 | Limit prób logowania i rejestracji na adres IP (10 na minutę, `429`); adres przeglądarki z Blazora w `X-Forwarded-For`, zaufany tylko od loopback | KAN-350 |
 | 11.12.2026 | Polityka haseł: min. 8 znaków, wielka i mała litera, cyfra; wszystkie błędy Identity po polsku | KAN-351 |
+| 11.12.2026 | Refresh token z rotacją; 60 s karencji dla tokena zamienionego przy rotacji (karty przeglądarki), bez karencji po wylogowaniu | KAN-354 |

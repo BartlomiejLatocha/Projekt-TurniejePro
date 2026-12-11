@@ -4,7 +4,8 @@ using TurniejePro.Contracts.Auth;
 
 namespace TurniejePro.Tests;
 
-// KAN-355: refresh token z rotacją, wykrywaniem ponownego użycia i unieważnianiem przy wylogowaniu.
+// KAN-355: refresh token z rotacją i unieważnianiem przy wylogowaniu.
+// Ponowne użycie, karencja i wygaśnięcie (z zegarem testowym): RefreshTokenRotationTests (KAN-354).
 public class RefreshTokenIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private const string RefreshPath = "/api/v1/auth/refresh";
@@ -38,30 +39,6 @@ public class RefreshTokenIntegrationTests : IClassFixture<CustomWebApplicationFa
         Assert.NotEmpty(refreshed.AccessToken);
         Assert.Equal(auth.UserId, refreshed.UserId);
         Assert.NotEqual(auth.RefreshToken, refreshed.RefreshToken);
-    }
-
-    [Fact]
-    public async Task Refresh_OldTokenIsRejectedAfterRotation()
-    {
-        var auth = await RegisterAsync();
-        await RefreshAsync(auth.RefreshToken!);
-
-        var reuse = await _client.PostAsJsonAsync(RefreshPath, new RefreshRequest(auth.RefreshToken!));
-
-        Assert.Equal(HttpStatusCode.Unauthorized, reuse.StatusCode);
-    }
-
-    [Fact]
-    public async Task Refresh_ReuseOfRotatedToken_RevokesAllUserTokens()
-    {
-        var first = await RegisterAsync();
-        var second = await RefreshAsync(first.RefreshToken!);
-
-        // Ponowne użycie już zamienionego tokena wygląda jak kradzież: unieważniamy też najnowszy token
-        await _client.PostAsJsonAsync(RefreshPath, new RefreshRequest(first.RefreshToken!));
-        var latest = await _client.PostAsJsonAsync(RefreshPath, new RefreshRequest(second.RefreshToken!));
-
-        Assert.Equal(HttpStatusCode.Unauthorized, latest.StatusCode);
     }
 
     [Fact]
