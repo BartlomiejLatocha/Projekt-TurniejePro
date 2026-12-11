@@ -18,4 +18,8 @@ public sealed class JwtOptions
 
     [Required]
     public int ExpiresMinutes { get; init; }
+
+    /// <summary>Czas życia refresh tokena w dniach (KAN-355). Domyślnie 30 dni.</summary>
+    [Range(1, 365)]
+    public int RefreshTokenDays { get; init; } = 30;
 }

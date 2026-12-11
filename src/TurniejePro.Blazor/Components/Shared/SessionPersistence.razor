@@ -32,7 +32,8 @@
         try
         {
             var stored = await Storage.GetAsync<AuthResponse>(StorageKey);
-            if (stored.Success && stored.Value is { } saved && !Session.Restore(saved))
+            // Wygasły access token jest odświeżany refresh tokenem; bez udanego odświeżenia sesja nie wraca (KAN-355).
+            if (stored.Success && stored.Value is { } saved && !await Session.RestoreAsync(saved))
             {
                 await Storage.DeleteAsync(StorageKey);
             }

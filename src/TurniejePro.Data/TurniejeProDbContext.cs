@@ -22,6 +22,7 @@ public class TurniejeProDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<Player> Players => Set<Player>();
     public DbSet<Match> Matches => Set<Match>();
     public DbSet<CollectibleToken> CollectibleTokens => Set<CollectibleToken>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

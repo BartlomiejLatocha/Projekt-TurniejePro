@@ -17,17 +17,20 @@ public class AuthController : ControllerBase
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly RoleManager<IdentityRole<Guid>> _roleManager;
     private readonly ITokenService _tokenService;
+    private readonly IRefreshTokenService _refreshTokens;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         RoleManager<IdentityRole<Guid>> roleManager,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        IRefreshTokenService refreshTokens)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _roleManager = roleManager;
         _tokenService = tokenService;
+        _refreshTokens = refreshTokens;
     }
 
     [HttpPost("register")]
@@ -74,7 +77,7 @@ public class AuthController : ControllerBase
         await _userManager.AddToRoleAsync(user, defaultRole);
 
         var roles = await _userManager.GetRolesAsync(user);
-        var authResponse = _tokenService.CreateToken(user.Id, user.Email!, roles);
+        var authResponse = await WithRefreshTokenAsync(user, roles);
 
         return CreatedAtAction(nameof(Me), authResponse);
     }
@@ -98,9 +101,58 @@ public class AuthController : ControllerBase
         }
 
         var roles = await _userManager.GetRolesAsync(user);
-        var authResponse = _tokenService.CreateToken(user.Id, user.Email!, roles);
+        var authResponse = await WithRefreshTokenAsync(user, roles);
 
         return Ok(authResponse);
+    }
+
+    /// <summary>
+    /// Odświeża access token na podstawie refresh tokena (KAN-355). Stary refresh token zostaje unieważniony (rotacja).
+    /// </summary>
+    [HttpPost("refresh")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(AuthResponse))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
+    {
+        var userId = await _refreshTokens.RotateAsync(request.RefreshToken);
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var user = await _userManager.FindByIdAsync(userId.Value.ToString());
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var roles = await _userManager.GetRolesAsync(user);
+        var authResponse = await WithRefreshTokenAsync(user, roles);
+
+        return Ok(authResponse);
+    }
+
+    /// <summary>
+    /// Wylogowanie: unieważnia refresh token. Endpoint jest publiczny, bo klient może mieć już wygasły access token.
+    /// Nieznany lub już unieważniony token nie daje błędu.
+    /// </summary>
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Logout([FromBody] RefreshRequest request)
+    {
+        await _refreshTokens.RevokeAsync(request.RefreshToken);
+        return NoContent();
+    }
+
+    private async Task<AuthResponse> WithRefreshTokenAsync(ApplicationUser user, IEnumerable<string> roles)
+    {
+        var accessResponse = _tokenService.CreateToken(user.Id, user.Email!, roles);
+        var refreshToken = await _refreshTokens.IssueAsync(user.Id);
+        return accessResponse with { RefreshToken = refreshToken };
     }
 
     [HttpGet("me")]

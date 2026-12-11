@@ -8,5 +8,7 @@ public sealed record AuthResponse(
     DateTimeOffset ExpiresAt,
     Guid UserId,
     string Email,
-    List<string> Roles
+    List<string> Roles,
+    // Null dla sesji zapisanych przed KAN-355: takiej sesji nie da się odświeżyć, tylko wygasa.
+    string? RefreshToken = null
 );

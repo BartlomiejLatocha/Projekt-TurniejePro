@@ -20,6 +20,7 @@ public static class JwtAuthenticationExtensions
 
         // 2. Rejestracja serwisu tokenów
         services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
         // 3. Konfiguracja uwierzytelniania z wyłączonym mapowaniem claimów wejściowych
         services.AddAuthentication(options =>
