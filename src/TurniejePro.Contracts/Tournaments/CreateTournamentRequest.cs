@@ -12,6 +12,7 @@ namespace TurniejePro.Contracts.Tournaments;
 /// <param name="StartsAt">Termin rozpoczęcia (UTC, w przyszłości).</param>
 /// <param name="MaxTeams">Limit drużyn (2-128).</param>
 /// <param name="ScoringRules">Punktacja. Gdy brak, używana jest domyślna dla formatu.</param>
+/// <param name="Description">Opis turnieju (zwykły tekst, maks. 2000 znaków); pusty albo brak oznacza turniej bez opisu.</param>
 public sealed record CreateTournamentRequest(
     [Required, StringLength(100, MinimumLength = 3)] string Name,
     [Required, StringLength(50)] string Discipline,
@@ -22,4 +23,5 @@ public sealed record CreateTournamentRequest(
     [Range(1, 50)] int MinPlayersPerTeam = 1,
     [Range(1, 50)] int MaxPlayersPerTeam = 30,
     [Range(0, 100000)] decimal EntryFee = 0m,
-    string EntryFeeCurrency = "PLN");
+    string EntryFeeCurrency = "PLN",
+    [StringLength(2000, ErrorMessage = "Opis turnieju może mieć najwyżej 2000 znaków.")] string? Description = null);

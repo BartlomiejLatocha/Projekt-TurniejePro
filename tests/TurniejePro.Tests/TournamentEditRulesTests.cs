@@ -5,8 +5,8 @@ using TurniejePro.Domain.Exceptions;
 namespace TurniejePro.Tests;
 
 /// <summary>
-/// Co wolno zmienić w turnieju zależnie od statusu (KAN-290): Szkic – wszystko; Zapisy – nazwę, termin i limit;
-/// W trakcie – nazwę; Zakończony – nic. Administrator pomija ograniczenia statusu, ale nie reguły spójności danych.
+/// Co wolno zmienić w turnieju zależnie od statusu (KAN-290): Szkic – wszystko; Zapisy – nazwę, opis, termin i limit;
+/// W trakcie – nazwę i opis; Zakończony – nic. Administrator pomija ograniczenia statusu, ale nie reguły spójności danych.
 /// </summary>
 public class TournamentEditRulesTests
 {
@@ -18,7 +18,8 @@ public class TournamentEditRulesTests
         Discipline,
         Format,
         StartsAt,
-        MaxTeams
+        MaxTeams,
+        Description
     }
 
     // Kolumny: status, zmieniane pole, czy organizator może to zmienić
@@ -29,24 +30,28 @@ public class TournamentEditRulesTests
         { TournamentStatus.Draft, Field.Format, true },
         { TournamentStatus.Draft, Field.StartsAt, true },
         { TournamentStatus.Draft, Field.MaxTeams, true },
+        { TournamentStatus.Draft, Field.Description, true },
 
         { TournamentStatus.RegistrationOpen, Field.Name, true },
         { TournamentStatus.RegistrationOpen, Field.Discipline, false },
         { TournamentStatus.RegistrationOpen, Field.Format, false },
         { TournamentStatus.RegistrationOpen, Field.StartsAt, true },
         { TournamentStatus.RegistrationOpen, Field.MaxTeams, true },
+        { TournamentStatus.RegistrationOpen, Field.Description, true },
 
         { TournamentStatus.InProgress, Field.Name, true },
         { TournamentStatus.InProgress, Field.Discipline, false },
         { TournamentStatus.InProgress, Field.Format, false },
         { TournamentStatus.InProgress, Field.StartsAt, false },
         { TournamentStatus.InProgress, Field.MaxTeams, false },
+        { TournamentStatus.InProgress, Field.Description, true },
 
         { TournamentStatus.Finished, Field.Name, false },
         { TournamentStatus.Finished, Field.Discipline, false },
         { TournamentStatus.Finished, Field.Format, false },
         { TournamentStatus.Finished, Field.StartsAt, false },
-        { TournamentStatus.Finished, Field.MaxTeams, false }
+        { TournamentStatus.Finished, Field.MaxTeams, false },
+        { TournamentStatus.Finished, Field.Description, false }
     };
 
     [Theory]
@@ -141,7 +146,7 @@ public class TournamentEditRulesTests
             tournament.UpdateDetails("Nowa nazwa", "chess", TournamentFormat.Cup, tournament.StartsAt, tournament.MaxTeams));
 
         Assert.Contains("„Zapisy”", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("nazwa, termin rozpoczęcia, limit drużyn", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("nazwa, opis, termin rozpoczęcia, limit drużyn", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Zablokowane zmiany: dyscyplina, format", exception.Message, StringComparison.Ordinal);
         Assert.Equal("Turniej", tournament.Name);
     }
@@ -263,8 +268,9 @@ public class TournamentEditRulesTests
         field == Field.Format ? TournamentFormat.Cup : t.Format,
         field == Field.StartsAt ? t.StartsAt.AddDays(3) : t.StartsAt,
         field == Field.MaxTeams ? t.MaxTeams + 4 : t.MaxTeams,
-        asAdmin: asAdmin);
+        asAdmin: asAdmin,
+        description: field == Field.Description ? "Nowy opis turnieju" : null);
 
-    private static (string, string, TournamentFormat, DateTimeOffset, int) Snapshot(Tournament t) =>
-        (t.Name, t.Discipline, t.Format, t.StartsAt, t.MaxTeams);
+    private static (string, string, TournamentFormat, DateTimeOffset, int, string?) Snapshot(Tournament t) =>
+        (t.Name, t.Discipline, t.Format, t.StartsAt, t.MaxTeams, t.Description);
 }

@@ -24,6 +24,7 @@ erDiagram
         Guid Id PK
         string Name "Wymagana, maks. 100 znaków"
         string Discipline "Wymagana, maks. 50 znaków"
+        string Description "Opcjonalny opis (zwykły tekst, maks. 2000 znaków)"
         int Format "1: League, 2: Cup"
         DateTimeOffset StartsAt "Data i godzina UTC"
         int MaxTeams "Limit drużyn (2-128)"

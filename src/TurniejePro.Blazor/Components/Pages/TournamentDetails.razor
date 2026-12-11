@@ -105,6 +105,26 @@ else
     @switch (activeTab)
     {
         case TournamentTab.Info:
+            @if (!string.IsNullOrWhiteSpace(tournament.Description))
+            {
+                <section class="mb-4" aria-labelledby="tournament-description-heading">
+                    <h2 id="tournament-description-heading" class="h6 text-uppercase text-muted mb-2">Opis turnieju</h2>
+                    @* Zwykły tekst: Blazor koduje HTML, a pre-line zachowuje nowe linie od organizatora *@
+                    <p class="tp-tournament-description mb-0">@tournament.Description</p>
+                </section>
+            }
+            else
+            {
+                <RoleView RequireOwner="true" Owner="tournament.OrganizerId">
+                    <p class="text-muted small mb-4">
+                        Turniej nie ma jeszcze opisu.
+                        @if (tournament.Status != TournamentStatus.Finished)
+                        {
+                            <a href="/tournaments/@tournament.Id/edit">Dodaj opis</a>
+                        }
+                    </p>
+                </RoleView>
+            }
             <dl class="row">
                 <dt class="col-sm-3">Dyscyplina</dt>
                 <dd class="col-sm-9">@DisciplineCatalog.NameOf(tournament.Discipline)</dd>

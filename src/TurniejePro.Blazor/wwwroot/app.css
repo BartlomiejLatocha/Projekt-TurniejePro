@@ -784,3 +784,9 @@ body {
 .tp-bracket-row {
     font-size: 1rem;
 }
+
+/* Opis turnieju: zwykły tekst od organizatora, nowe linie zachowane, długie słowa łamane */
+.tp-tournament-description {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}

@@ -107,6 +107,7 @@ Ustalenia z KAN-290. Statusy: Szkic → Zapisy → W trakcie → Zakończony.
 | Pole | Szkic | Zapisy | W trakcie | Zakończony |
 |---|---|---|---|---|
 | Nazwa | tak | tak | tak | nie |
+| Opis | tak | tak | tak | nie |
 | Termin rozpoczęcia | tak | tak | nie | nie |
 | Limit drużyn | tak | tak | nie | nie |
 | Dyscyplina | tak | nie | nie | nie |
@@ -115,6 +116,7 @@ Ustalenia z KAN-290. Statusy: Szkic → Zapisy → W trakcie → Zakończony.
 
 - W zapisach format, dyscyplina i punktacja są zablokowane, bo drużyny zgłosiły się na konkretne zasady.
 - **Administrator** pomija ograniczenia statusu. Reguł spójności danych nie pomija nikt: formatu nie można zmienić, gdy istnieje terminarz, a limit drużyn nie może spaść poniżej liczby zgłoszeń.
+- **Opis** to zwykły tekst od organizatora (do 2000 znaków, bez HTML), widoczny w zakładce „Informacje” szczegółów turnieju. Można go zmieniać także w trakcie turnieju (np. zmiana godziny finału), a po zakończeniu tylko administrator. W `PUT` opis `null` (brak pola) zostawia obecny, a pusty tekst go usuwa. API ujednolica końce linii i obcina białe znaki z początku i końca, więc odesłanie tego samego opisu nie jest zmianą.
 - Termin rozpoczęcia musi być w przyszłości tylko wtedy, gdy się zmienia. Dzięki temu rozpoczęty turniej z terminem w przeszłości można przemianować. Dlatego `UpdateTournamentRequest` nie ma atrybutu `[FutureDate]` (ma go tylko `CreateTournamentRequest`).
 
 ### Wyniki i zakończenie
@@ -176,3 +178,4 @@ Kontrakty: `TurniejePro.Contracts.Matches` (`ScheduleResponse`, `ScheduleRoundRe
 | 21.11.2026 | Terminarz rozpoczyna turniej; ręczny start wymaga terminarza; wyniki tylko w rozpoczętym turnieju; usunięcie terminarza tylko bez wyników i z powrotem do zapisów | KAN-290 |
 | 21.11.2026 | Edycja turnieju według statusu: Szkic – wszystko, Zapisy – nazwa, termin, limit, W trakcie – nazwa, Zakończony – nic; admin pomija ograniczenia statusu, ale nie reguły spójności | KAN-290 |
 | 28.11.2026 | Daty rund: data rundy = ScheduledAt jej meczów; automat przy generowaniu (data 1. rundy + odstęp) i zmiana daty jednej rundy; nie wcześniej niż koniec zapisów, nie dla rund z wynikami | KAN-332 |
+| 11.12.2026 | Opis turnieju: zwykły tekst do 2000 znaków; organizator zmienia go w szkicu, zapisach i w trakcie, po zakończeniu tylko admin; `null` w edycji = bez zmian, pusty tekst usuwa opis | opis turnieju |

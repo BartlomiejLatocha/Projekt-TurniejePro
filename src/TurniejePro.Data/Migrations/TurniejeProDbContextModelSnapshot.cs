@@ -463,6 +463,10 @@ namespace TurniejePro.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Discipline")
                         .IsRequired()
                         .HasMaxLength(50)
