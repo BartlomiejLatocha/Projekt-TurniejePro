@@ -46,6 +46,15 @@ public class Tournament
     /// <summary>Największa dozwolona liczba zawodników w drużynie (ustala organizator).</summary>
     public int MaxPlayersPerTeam { get; private set; } = DefaultMaxPlayersPerTeam;
 
+    /// <summary>Najdłuższy opis turnieju (w znakach).</summary>
+    public const int DescriptionMaxLength = 2000;
+
+    /// <summary>
+    /// Opis turnieju od organizatora (zwykły tekst, nowe linie zachowane, bez HTML). Brak opisu to <c>null</c>.
+    /// Zmiana: szkic, zapisy i w trakcie; w zakończonym turnieju tylko administrator (<see cref="UpdateDetails"/>).
+    /// </summary>
+    public string? Description { get; private set; }
+
     public ICollection<Team> Teams { get; set; } = new List<Team>();
     public ICollection<Match> Matches { get; set; } = new List<Match>();
     public ICollection<CollectibleToken> Tokens { get; set; } = new List<CollectibleToken>();
@@ -77,7 +86,8 @@ public class Tournament
         decimal entryFee = 0m,
         string entryFeeCurrency = DefaultCurrency,
         int minPlayersPerTeam = DefaultMinPlayersPerTeam,
-        int maxPlayersPerTeam = DefaultMaxPlayersPerTeam)
+        int maxPlayersPerTeam = DefaultMaxPlayersPerTeam,
+        string? description = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -105,6 +115,7 @@ public class Tournament
         EntryFeeCurrency = normalizedCurrency;
         MinPlayersPerTeam = minPlayersPerTeam;
         MaxPlayersPerTeam = maxPlayersPerTeam;
+        Description = NormalizeDescription(description);
     }
 
     /// <summary>Szkic → Zapisy: drużyny mogą się zgłaszać.</summary>
@@ -220,10 +231,12 @@ public class Tournament
 
     /// <summary>
     /// Zmienia dane turnieju. Co wolno zmienić, zależy od statusu:
-    /// Szkic – wszystko; Zapisy – nazwę, termin rozpoczęcia i limit drużyn; W trakcie – tylko nazwę; Zakończony – nic.
+    /// Szkic – wszystko; Zapisy – nazwę, opis, termin rozpoczęcia, limit drużyn i limity zawodników; W trakcie – nazwę
+    /// i opis; Zakończony – nic.
     /// Administrator (<paramref name="asAdmin"/>) pomija ograniczenia statusu, ale nie reguły spójności danych:
     /// formatu nie zmieni nikt, gdy istnieje terminarz, a limit nie spadnie poniżej liczby zgłoszeń.
     /// Pole przesłane bez zmian nie jest traktowane jako zmiana, więc klient może wysyłać cały formularz.
+    /// Opis <c>null</c> oznacza „bez zmian”, a pusty tekst usuwa opis.
     /// Formatu przy istniejącym terminarzu pilnuje <see cref="Matches"/>, więc turniej musi mieć wczytane mecze.
     /// </summary>
     public void UpdateDetails(
@@ -237,7 +250,8 @@ public class Tournament
         decimal? entryFee = null,
         string? entryFeeCurrency = null,
         int? minPlayersPerTeam = null,
-        int? maxPlayersPerTeam = null)
+        int? maxPlayersPerTeam = null,
+        string? description = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -258,10 +272,17 @@ public class Tournament
             entryFee ?? EntryFee,
             entryFeeCurrency ?? EntryFeeCurrency);
 
+        var newDescription = description is null ? Description : NormalizeDescription(description);
+
         var changed = new List<string>();
         if (!string.Equals(Name, name, StringComparison.Ordinal))
         {
             changed.Add(FieldName);
+        }
+
+        if (!string.Equals(Description, newDescription, StringComparison.Ordinal))
+        {
+            changed.Add(FieldDescription);
         }
 
         if (!string.Equals(Discipline, discipline, StringComparison.OrdinalIgnoreCase))
@@ -346,6 +367,27 @@ public class Tournament
         EntryFeeCurrency = normalizedCurrency;
         MinPlayersPerTeam = newMinPlayers;
         MaxPlayersPerTeam = newMaxPlayers;
+        Description = newDescription;
+    }
+
+    /// <summary>
+    /// Opis po porządkach: końce linii jako <c>\n</c>, bez białych znaków na początku i końcu; pusty opis to <c>null</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">Opis dłuższy niż <see cref="DescriptionMaxLength"/> znaków.</exception>
+    public static string? NormalizeDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return null;
+        }
+
+        var normalized = description.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim();
+        if (normalized.Length > DescriptionMaxLength)
+        {
+            throw new ArgumentException($"Opis turnieju może mieć najwyżej {DescriptionMaxLength} znaków.", nameof(description));
+        }
+
+        return normalized;
     }
 
     /// <summary>
@@ -408,6 +450,7 @@ public class Tournament
 
     // Nazwy pól w komunikatach dla użytkownika
     private const string FieldName = "nazwa";
+    private const string FieldDescription = "opis";
     private const string FieldDiscipline = "dyscyplina";
     private const string FieldFormat = "format";
     private const string FieldStartsAt = "termin rozpoczęcia";
@@ -422,8 +465,8 @@ public class Tournament
     private static string[]? EditableFieldsIn(TournamentStatus status) => status switch
     {
         TournamentStatus.Draft => null,
-        TournamentStatus.RegistrationOpen => [FieldName, FieldStartsAt, FieldMaxTeams, FieldPlayerLimits],
-        TournamentStatus.InProgress => [FieldName],
+        TournamentStatus.RegistrationOpen => [FieldName, FieldDescription, FieldStartsAt, FieldMaxTeams, FieldPlayerLimits],
+        TournamentStatus.InProgress => [FieldName, FieldDescription],
         _ => []
     };
 

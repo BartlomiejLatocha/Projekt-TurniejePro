@@ -128,6 +128,12 @@ Zasady:
 - **Kontroler sam zwraca błąd** tylko wtedy, gdy wynika z jego własnego sprawdzenia (np. turniej nie istnieje → `404`, cudzy turniej → `Forbid()`). Tytuły nadane w kontrolerze zostają; domyślne angielskie tytuły frameworka są podmieniane na polskie (`ProblemTitles`).
 - `401` i `403` z uwierzytelniania i `Forbid()` też dostają treść ProblemDetails (`UseStatusCodePages`).
 
+### Opis turnieju
+
+`CreateTournamentRequest` i `UpdateTournamentRequest` mają opcjonalne pole `Description` (zwykły tekst, maks. 2000 znaków, dłuższy daje `400`), a `TournamentDetailsResponse` zwraca je jako `description` (`null`, gdy turniej nie ma opisu). API nie interpretuje HTML: tekst jest zapisywany i zwracany dosłownie, a Blazor wyświetla go jako tekst z zachowaniem nowych linii. Przed zapisem API ujednolica końce linii do `\n` i obcina białe znaki z początku i końca; pusty opis zapisuje jako `null`.
+
+Przy edycji `description: null` (albo brak pola) **nie zmienia** opisu, a `""` go usuwa. Kiedy organizator może zmienić opis, opisuje [scheduling.md](scheduling.md#edycja-turnieju-zależnie-od-statusu).
+
 ### Zgłoszenia drużyn: kiedy API odmawia
 
 `POST /api/v1/teams` zwraca `400` z tytułem „Rejestracja niedozwolona”, gdy turniej nie przyjmuje zgłoszeń. Powód ustala `Tournament.GetRegistrationBlockReason`; gdy zachodzi kilka naraz, obowiązuje kolejność z tabeli.

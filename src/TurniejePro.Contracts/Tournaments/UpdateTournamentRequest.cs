@@ -17,4 +17,5 @@ public sealed record UpdateTournamentRequest(
     [Range(1, 50)] int? MinPlayersPerTeam = null,
     [Range(1, 50)] int? MaxPlayersPerTeam = null,
     [Range(0, 100000)] decimal? EntryFee = null,
-    string? EntryFeeCurrency = null);
+    string? EntryFeeCurrency = null,
+    [StringLength(2000, ErrorMessage = "Opis turnieju może mieć najwyżej 2000 znaków.")] string? Description = null);

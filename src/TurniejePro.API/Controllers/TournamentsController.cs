@@ -116,7 +116,8 @@ public class TournamentsController : ControllerBase
             minPlayersPerTeam: request.MinPlayersPerTeam,
             maxPlayersPerTeam: request.MaxPlayersPerTeam,
             entryFee: request.EntryFee,
-            entryFeeCurrency: request.EntryFeeCurrency);
+            entryFeeCurrency: request.EntryFeeCurrency,
+            description: request.Description);
 
         await _unitOfWork.Tournaments.AddAsync(tournament, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -127,8 +128,9 @@ public class TournamentsController : ControllerBase
     }
 
     /// <summary>
-    /// Aktualizuje istniejący turniej. Szkic: wszystkie pola; Zapisy: nazwa, termin, limit; W trakcie: nazwa;
-    /// Zakończony: nic. Administrator pomija te ograniczenia (formatu przy terminarzu nie zmieni nikt).
+    /// Aktualizuje istniejący turniej. Szkic: wszystkie pola; Zapisy: nazwa, opis, termin, limit drużyn i zawodników;
+    /// W trakcie: nazwa i opis; Zakończony: nic. Administrator pomija te ograniczenia (formatu przy terminarzu nie zmieni nikt).
+    /// Opis <c>null</c> zostawia obecny, a pusty tekst go usuwa.
     /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize]
@@ -169,7 +171,8 @@ public class TournamentsController : ControllerBase
             minPlayersPerTeam: request.MinPlayersPerTeam,
             maxPlayersPerTeam: request.MaxPlayersPerTeam,
             entryFee: request.EntryFee,
-            entryFeeCurrency: request.EntryFeeCurrency);
+            entryFeeCurrency: request.EntryFeeCurrency,
+            description: request.Description);
 
         _unitOfWork.Tournaments.Update(tournament);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

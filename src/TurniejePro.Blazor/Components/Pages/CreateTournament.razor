@@ -44,6 +44,14 @@ else
         </div>
 
         <div class="mb-3">
+            <label class="form-label" for="tournament-description">Opis turnieju <span class="text-muted">(opcjonalnie)</span></label>
+            <InputTextArea id="tournament-description" class="form-control" rows="5" maxlength="2000" @bind-Value="model.Description"
+                           aria-describedby="tournament-description-help" placeholder="Np. miejsce rozgrywek, nagrody, regulamin, kontakt do organizatora" />
+            <div id="tournament-description-help" class="form-text">Zwykły tekst, do 2000 znaków. Opis można zmieniać do zakończenia turnieju.</div>
+            <ValidationMessage For="() => model.Description" class="text-danger" />
+        </div>
+
+        <div class="mb-3">
             <label class="form-label" for="tournament-discipline">Dyscyplina</label>
             <InputSelect id="tournament-discipline" class="form-select" @bind-Value="model.Discipline" @bind-Value:after="ApplyDisciplineDefaultsAsync">
                 @foreach (var discipline in DisciplineCatalog.All)
@@ -193,7 +201,7 @@ else
             var scoring = new ScoringRulesRequest(model.PointsForWin, model.PointsForDraw, model.PointsForLoss, model.AllowDraws);
             var request = new CreateTournamentRequest(model.Name, model.Discipline, model.Format, startsAt, model.MaxTeams, scoring,
                 model.MinPlayersPerTeam, model.MaxPlayersPerTeam,
-                model.HasEntryFee ? model.EntryFee : 0m, "PLN");
+                model.HasEntryFee ? model.EntryFee : 0m, "PLN", model.Description);
 
             var result = await TournamentApi.CreateTournamentAsync(request, accessToken);
             if (result.Tournament is { } tournament)
@@ -270,6 +278,9 @@ else
         [Required(ErrorMessage = "Podaj nazwę turnieju.")]
         [StringLength(100, MinimumLength = 3, ErrorMessage = "Nazwa turnieju musi mieć od 3 do 100 znaków.")]
         public string Name { get; set; } = string.Empty;
+
+        [StringLength(2000, ErrorMessage = "Opis turnieju może mieć najwyżej 2000 znaków.")]
+        public string? Description { get; set; }
 
         [Required(ErrorMessage = "Podaj dyscyplinę.")]
         [StringLength(50, ErrorMessage = "Dyscyplina może mieć najwyżej 50 znaków.")]

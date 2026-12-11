@@ -19,6 +19,9 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
             .IsRequired()
             .HasMaxLength(50);
 
+        builder.Property(t => t.Description)
+            .HasMaxLength(Tournament.DescriptionMaxLength);
+
         builder.Property(t => t.Format)
             .IsRequired();
 

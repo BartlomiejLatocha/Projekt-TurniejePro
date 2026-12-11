@@ -43,6 +43,7 @@ public static class TournamentMappingExtensions
             tournament.MinPlayersPerTeam,
             tournament.MaxPlayersPerTeam,
             tournament.EntryFee,
-            tournament.EntryFeeCurrency);
+            tournament.EntryFeeCurrency,
+            tournament.Description);
     }
 }

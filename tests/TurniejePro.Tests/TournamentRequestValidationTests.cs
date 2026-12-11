@@ -188,6 +188,35 @@ public class TournamentRequestValidationTests
         Assert.Equal(expected, errors.Keys.Order());
     }
 
+    public static TheoryData<RequestKind, int> ValidDescriptionLengths => ForBothKinds(0, 1, 2000);
+
+    [Theory]
+    [MemberData(nameof(ValidDescriptionLengths))]
+    public void Description_UpTo2000Characters_IsValid(RequestKind kind, int length)
+    {
+        var errors = MvcValidation.Validate(Build(kind, description: new string('a', length)));
+
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData(RequestKind.Create)]
+    [InlineData(RequestKind.Update)]
+    public void Description_Missing_IsValid(RequestKind kind)
+    {
+        Assert.Empty(MvcValidation.Validate(Build(kind, description: null)));
+    }
+
+    [Theory]
+    [InlineData(RequestKind.Create)]
+    [InlineData(RequestKind.Update)]
+    public void Description_Over2000Characters_ReportsDescriptionError(RequestKind kind)
+    {
+        var errors = MvcValidation.Validate(Build(kind, description: new string('a', 2001)));
+
+        AssertOnlyFieldHasError(errors, "Description");
+    }
+
     private static void AssertOnlyFieldHasError(IReadOnlyDictionary<string, string[]> errors, string field)
     {
         Assert.Equal([field], errors.Keys);
@@ -200,14 +229,15 @@ public class TournamentRequestValidationTests
         string? discipline = "Piłka nożna",
         int maxTeams = 8,
         TournamentFormat format = TournamentFormat.League,
-        DateTimeOffset? startsAt = null)
+        DateTimeOffset? startsAt = null,
+        string? description = null)
     {
         var start = startsAt ?? DateTimeOffset.UtcNow.AddDays(7);
 
         return kind switch
         {
-            RequestKind.Create => new CreateTournamentRequest(name!, discipline!, format, start, maxTeams),
-            RequestKind.Update => new UpdateTournamentRequest(name!, discipline!, format, start, maxTeams),
+            RequestKind.Create => new CreateTournamentRequest(name!, discipline!, format, start, maxTeams, Description: description),
+            RequestKind.Update => new UpdateTournamentRequest(name!, discipline!, format, start, maxTeams, Description: description),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Nieznany rodzaj żądania.")
         };
     }

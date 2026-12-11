@@ -42,6 +42,14 @@ else
         </div>
 
         <div class="mb-3">
+            <label class="form-label" for="edit-description">Opis turnieju <span class="text-muted">(opcjonalnie)</span></label>
+            <InputTextArea id="edit-description" class="form-control" rows="5" maxlength="2000" @bind-Value="model.Description"
+                           aria-describedby="edit-description-help" placeholder="Np. miejsce rozgrywek, nagrody, regulamin, kontakt do organizatora" />
+            <div id="edit-description-help" class="form-text">Zwykły tekst, do 2000 znaków. Opis można zmieniać w szkicu, w trakcie zapisów i w trakcie turnieju; wyczyść pole, żeby go usunąć.</div>
+            <ValidationMessage For="() => model.Description" class="text-danger" />
+        </div>
+
+        <div class="mb-3">
             <label class="form-label" for="edit-discipline">Dyscyplina</label>
             <InputSelect id="edit-discipline" class="form-select" @bind-Value="model.Discipline">
                 @foreach (var discipline in DisciplineCatalog.All)
@@ -125,6 +133,7 @@ else
             model = new TournamentEditForm
             {
                 Name = tournament.Name,
+                Description = tournament.Description,
                 Discipline = tournament.Discipline,
                 Format = tournament.Format,
                 StartsAt = tournament.StartsAt.ToLocalTime().DateTime,
@@ -180,7 +189,7 @@ else
             var startsAt = new DateTimeOffset(DateTime.SpecifyKind(model.StartsAt, DateTimeKind.Local)).ToUniversalTime();
             var request = new UpdateTournamentRequest(model.Name, model.Discipline, model.Format, startsAt, model.MaxTeams,
                 model.MinPlayersPerTeam, model.MaxPlayersPerTeam,
-                model.HasEntryFee ? model.EntryFee : 0m, "PLN");
+                model.HasEntryFee ? model.EntryFee : 0m, "PLN", model.Description ?? string.Empty);
 
             var result = await TournamentApi.UpdateTournamentAsync(TournamentId, request, accessToken);
             if (result.Tournament is not null)
@@ -203,6 +212,9 @@ else
         [Required(ErrorMessage = "Podaj nazwę turnieju.")]
         [StringLength(100, MinimumLength = 3, ErrorMessage = "Nazwa turnieju musi mieć od 3 do 100 znaków.")]
         public string Name { get; set; } = string.Empty;
+
+        [StringLength(2000, ErrorMessage = "Opis turnieju może mieć najwyżej 2000 znaków.")]
+        public string? Description { get; set; }
 
         [Required(ErrorMessage = "Wybierz dyscyplinę.")]
         public string Discipline { get; set; } = DisciplineCatalog.All[0].Code;
