@@ -7,5 +7,7 @@ namespace TurniejePro.Contracts.Auth;
 
 public sealed record RegisterRequest(
     [Required, EmailAddress] string Email,
-    [Required, StringLength(100, MinimumLength = 8)] string Password
+    [Required(ErrorMessage = "Podaj hasło."),
+     StringLength(100, MinimumLength = 8, ErrorMessage = "Hasło musi mieć od 8 do 100 znaków.")]
+    string Password
 );

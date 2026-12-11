@@ -6,6 +6,7 @@ using TurniejePro.Api.Mapping;
 using TurniejePro.Contracts.Common;
 using TurniejePro.Contracts.Tournaments;
 using TurniejePro.Domain;
+using TurniejePro.Domain.Payments;
 using TurniejePro.Domain.Repositories;
 
 namespace TurniejePro.Api.Controllers;
@@ -16,11 +17,13 @@ public class TournamentsController : ControllerBase
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuthorizationService _authorizationService;
+    private readonly TeamPaymentService _payments;
 
-    public TournamentsController(IUnitOfWork unitOfWork, IAuthorizationService authorizationService)
+    public TournamentsController(IUnitOfWork unitOfWork, IAuthorizationService authorizationService, TeamPaymentService payments)
     {
         _unitOfWork = unitOfWork;
         _authorizationService = authorizationService;
+        _payments = payments;
     }
 
     /// <summary>
@@ -273,6 +276,16 @@ public class TournamentsController : ControllerBase
                 Title = "Operacja niedozwolona",
                 Detail = "Nie można usunąć turnieju, który został już rozpoczęty."
             });
+        }
+
+        // Usunięcie kasuje drużyny i płatności kaskadowo, więc każdą opłaconą drużynę najpierw zwracamy w PayPalu.
+        // Zwrot i zapis idą drużyna po drużynie: gdy PayPal odmówi przy którejś (502), usunięcie się przerywa, a wpłaty
+        // już zwrócone zostają zwrócone. Ponowienie zwraca tylko pozostałe, bo zwrócone nie są już zakończone.
+        var teams = await _unitOfWork.Teams.GetByTournamentIdAsync(id, cancellationToken);
+        foreach (var team in teams.Where(team => team.IsPaid))
+        {
+            await _payments.RefundAsync(team, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
         _unitOfWork.Tournaments.Delete(tournament);

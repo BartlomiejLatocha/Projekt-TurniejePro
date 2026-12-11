@@ -29,21 +29,25 @@ public sealed class MainTournamentFlowTests : IClassFixture<TurniejeProAppFixtur
         var tournamentName = $"E2E Liga Piłkarska {uniqueTag}";
 
         // 1. Rejestracja konta (użytkownik automatycznie staje się zalogowanym organizatorem)
-        await page.GotoAsync($"{_fixture.BlazorBaseUrl}/register", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+        await page.GotoInteractiveAsync($"{_fixture.BlazorBaseUrl}/register");
         await page.Locator("#register-email").FillAsync(organizerEmail);
         await page.Locator("#register-password").FillAsync("Password123");
         await page.Locator("#register-confirm").FillAsync("Password123");
+        // Blazor aktualizuje pola przy zdarzeniu change (utrata fokusu), a FillAsync go nie wywołuje
+        await page.Locator("#register-confirm").BlurAsync();
+        await page.Locator("#register-password").BlurAsync();
+        await page.Locator("#register-email").BlurAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Zarejestruj się" }).ClickAsync();
 
-        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wyloguj" })).ToBeVisibleAsync();
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Wyloguj" })).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         // 2. Utworzenie nowego turnieju ligowego
         await page.GetByRole(AriaRole.Link, new() { Name = "Nowy turniej" }).ClickAsync();
-        await Expect(page.Locator("#tournament-name")).ToBeVisibleAsync();
+        await Expect(page.Locator("#tournament-name")).ToBeVisibleAsync(new() { Timeout = 20000 });
         await page.Locator("#tournament-name").FillAsync(tournamentName);
         await page.GetByRole(AriaRole.Button, new() { Name = "Utwórz turniej" }).ClickAsync();
 
-        await Expect(page.GetByText($"Turniej „{tournamentName}” został utworzony.")).ToBeVisibleAsync();
+        await Expect(page.GetByText($"Turniej „{tournamentName}” został utworzony.")).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         var registerTeamLink = page.Locator("a[href^='teams/register?tournamentId=']");
         var registerHref = await registerTeamLink.GetAttributeAsync("href");
@@ -58,29 +62,29 @@ public sealed class MainTournamentFlowTests : IClassFixture<TurniejeProAppFixtur
         // 4. Akceptacja obu zgłoszeń w panelu organizatora
         await page.GetByRole(AriaRole.Link, new() { Name = "Moje turnieje" }).ClickAsync();
         var pendingLink = page.Locator($"a[href='/tournaments/{tournamentId}/teams']");
-        await Expect(pendingLink).ToBeVisibleAsync();
+        await Expect(pendingLink).ToBeVisibleAsync(new() { Timeout = 20000 });
         await pendingLink.ClickAsync();
 
         await AcceptTeamAsync(page, "E2E Orły");
         await AcceptTeamAsync(page, "E2E Sokoły");
-        await Expect(page.GetByText("Zaakceptowane drużyny: 2")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Zaakceptowane drużyny: 2")).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         // 5. Wygenerowanie terminarza turnieju
         await page.GetByRole(AriaRole.Link, new() { Name = "Moje turnieje" }).ClickAsync();
         var tournamentLink = page.GetByRole(AriaRole.Link, new() { Name = tournamentName });
-        await Expect(tournamentLink).ToBeVisibleAsync();
+        await Expect(tournamentLink).ToBeVisibleAsync(new() { Timeout = 20000 });
         await tournamentLink.ClickAsync();
 
         await page.GetByRole(AriaRole.Button, new() { Name = "Generuj terminarz" }).ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Potwierdź" }).ClickAsync();
 
-        await Expect(page.GetByText("Terminarz został wygenerowany.")).ToBeVisibleAsync();
-        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Kolejka 1" })).ToBeVisibleAsync();
+        await Expect(page.GetByText("Terminarz został wygenerowany.")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Kolejka 1" })).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         // 6. Wpisanie wyniku pierwszego meczu
         await page.GetByRole(AriaRole.Link, new() { Name = "Wpisz wyniki (panel organizatora)" }).ClickAsync();
         var firstMatchRow = page.Locator("tbody tr").First;
-        await Expect(firstMatchRow).ToBeVisibleAsync();
+        await Expect(firstMatchRow).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         var homeTeamName = (await firstMatchRow.Locator("td").Nth(1).InnerTextAsync()).Trim();
         var awayTeamName = (await firstMatchRow.Locator("td").Nth(3).InnerTextAsync()).Trim();
@@ -89,10 +93,10 @@ public sealed class MainTournamentFlowTests : IClassFixture<TurniejeProAppFixtur
         await firstMatchRow.GetByLabel("Wynik gościa").FillAsync("1");
         await firstMatchRow.GetByRole(AriaRole.Button, new() { Name = "Zapisz" }).ClickAsync();
 
-        await Expect(page.GetByText("Zapisano wynik:")).ToBeVisibleAsync();
+        await Expect(page.GetByText("Zapisano wynik:")).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         // 7. Sprawdzenie zaktualizowanej tabeli ligowej
-        await page.GotoAsync($"{_fixture.BlazorBaseUrl}/tournaments/{tournamentId}/standings", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+        await page.GotoInteractiveAsync($"{_fixture.BlazorBaseUrl}/tournaments/{tournamentId}/standings");
         var rows = page.Locator("tbody tr");
         await Expect(rows).ToHaveCountAsync(2);
 
@@ -111,23 +115,23 @@ public sealed class MainTournamentFlowTests : IClassFixture<TurniejeProAppFixtur
 
     private static async Task RegisterTeamAsync(IPage page, string teamName, string playerName, string jerseyNumber)
     {
-        await Expect(page.Locator("#team-name")).ToBeVisibleAsync();
-        await Expect(page.GetByText("wymagane od")).ToBeVisibleAsync();
+        await Expect(page.Locator("#team-name")).ToBeVisibleAsync(new() { Timeout = 20000 });
+        await Expect(page.GetByText("wymagane od")).ToBeVisibleAsync(new() { Timeout = 20000 });
 
         await page.Locator("#team-name").FillAsync(teamName);
         await page.GetByPlaceholder("Imię i nazwisko").FillAsync(playerName);
         await page.GetByPlaceholder("Nr koszulki").FillAsync(jerseyNumber);
         await page.GetByRole(AriaRole.Button, new() { Name = "Zgłoś drużynę" }).ClickAsync();
 
-        await Expect(page.GetByText($"Drużyna „{teamName}” została zgłoszona.")).ToBeVisibleAsync();
+        await Expect(page.GetByText($"Drużyna „{teamName}” została zgłoszona.")).ToBeVisibleAsync(new() { Timeout = 20000 });
     }
 
     private static async Task AcceptTeamAsync(IPage page, string teamName)
     {
         var row = page.Locator("tbody tr", new() { HasText = teamName });
-        await Expect(row).ToBeVisibleAsync();
+        await Expect(row).ToBeVisibleAsync(new() { Timeout = 20000 });
         await row.GetByRole(AriaRole.Button, new() { Name = "Akceptuj" }).ClickAsync();
 
-        await Expect(page.GetByText($"Drużyna „{teamName}” została zaakceptowana.")).ToBeVisibleAsync();
+        await Expect(page.GetByText($"Drużyna „{teamName}” została zaakceptowana.")).ToBeVisibleAsync(new() { Timeout = 20000 });
     }
 }

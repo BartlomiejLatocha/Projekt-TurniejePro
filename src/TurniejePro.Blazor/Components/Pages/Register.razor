@@ -29,8 +29,14 @@
 
     <div class="mb-3">
         <label class="form-label" for="register-password">Hasło</label>
-        <InputText id="register-password" type="password" class="form-control" @bind-Value="model.Password" autocomplete="new-password" />
+        <InputText id="register-password" type="password" class="form-control" @bind-Value="model.Password" autocomplete="new-password" aria-describedby="register-password-rules" />
         <ValidationMessage For="() => model.Password" class="text-danger" />
+        <ul id="register-password-rules" class="form-text mb-0 ps-3">
+            <li>co najmniej 8 znaków</li>
+            <li>co najmniej jedna wielka litera</li>
+            <li>co najmniej jedna mała litera</li>
+            <li>co najmniej jedna cyfra</li>
+        </ul>
     </div>
 
     <div class="mb-3">

@@ -235,6 +235,22 @@ W panelu organizatora („Zgłoszenia drużyn”) płatny turniej ma kolumnę �
 
 Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `PaymentRefundIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
 
+### Usunięcie turnieju z opłaconymi drużynami
+
+`DELETE /api/v1/tournaments/{id}` (organizator turnieju, admin) najpierw zwraca w PayPalu każdą opłaconą drużynę, a dopiero potem kasuje turniej (drużyny i płatności znikają kaskadowo, więc bez zwrotu pieniądze zostałyby u nas bez śladu).
+
+1. Dla każdej drużyny z `IsPaid` wywoływane jest `TeamPaymentService.RefundAsync`, a zmiany zapisują się po każdej drużynie.
+2. Dopiero po wszystkich zwrotach turniej jest usuwany.
+3. Płatności już zwrócone są pomijane, więc ponowne usunięcie nie wywołuje PayPala.
+
+| Sytuacja | Wynik |
+|---|---|
+| Brak opłaconych drużyn (lub turniej bezpłatny) | `204`, bez kontaktu z PayPalem |
+| Opłacone drużyny, zwroty przyjęte | `204`, turniej usunięty |
+| PayPal odmówi zwrotu albo nie odpowiada | `502`, turniej i płatności bez zmian; zwroty, które już przeszły, zostają zapisane, a ponowne usunięcie wyśle te same `PayPal-Request-Id` |
+
+Potwierdzenie w panelu organizatora podaje liczbę drużyn z opłaconym wpisowym i informuje, że wpłaty zostaną zwrócone przez PayPal. Testy: `TournamentDeleteWithPaymentsIntegrationTests`.
+
 ### Przycisk PayPal w Blazorze (KAN-307)
 
 `wwwroot/js/paypal.js` wczytuje PayPal JS SDK z `disable-funding=blik,p24,card`: projekt obsługuje tylko płatność kontem PayPal. Serwer tworzy zamówienie dla źródła `paypal` (`payment_source.paypal`), więc BLIK, Przelewy24 czy karta i tak by się nie powiodły. Komponent `EntryFeePayment` w trybie `Fake` pokazuje zamiast niego przycisk „Zapłać (tryb testowy)”.

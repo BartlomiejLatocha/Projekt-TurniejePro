@@ -102,7 +102,7 @@ else
     {
         Session.Changed += OnSessionChanged;
 
-        team = await TeamApi.GetTeamAsync(TeamId);
+        team = await TeamApi.GetTeamAsync(TeamId, Session.Current?.AccessToken);
         if (team is not null && await TournamentApi.GetTournamentAsync(team.TournamentId) is { } tournament)
         {
             MinPlayersCount = tournament.MinPlayersPerTeam;
@@ -126,8 +126,18 @@ else
 
     private void OnSessionChanged()
     {
+        // Po przywróceniu sesji trzeba dociągnąć drużynę z tokenem, bo tylko kapitan dostaje jej ID kapitana (KAN-348)
+        InvokeAsync(async () =>
+        {
+            await RefreshTeamAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task RefreshTeamAsync()
+    {
+        team = await TeamApi.GetTeamAsync(TeamId, Session.Current?.AccessToken);
         UpdateAccess();
-        InvokeAsync(StateHasChanged);
     }
 
     // Kapitan drużyny albo administrator (IsOwner). Organizator turnieju może też edytować przez API.

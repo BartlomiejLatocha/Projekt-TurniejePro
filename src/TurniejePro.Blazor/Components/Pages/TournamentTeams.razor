@@ -133,8 +133,12 @@ else
 
     private void OnSessionChanged()
     {
-        UpdateAccess();
-        InvokeAsync(StateHasChanged);
+        // Po zmianie sesji dociągamy zgłoszenia z tokenem organizatora, bo bez niego API nie zwraca e-maili (KAN-348)
+        InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
     }
 
     private void UpdateAccess() => canManage = Session.IsOwner(tournament?.OrganizerId);
@@ -143,7 +147,7 @@ else
     {
         tournament = await TournamentApi.GetTournamentAsync(TournamentId);
         UpdateAccess();
-        teams = await TeamApi.GetTeamsAsync(TournamentId);
+        teams = await TeamApi.GetTeamsAsync(TournamentId, Session.Current?.AccessToken);
     }
 
     private async Task DecideAsync(TeamResponse team, bool accept)

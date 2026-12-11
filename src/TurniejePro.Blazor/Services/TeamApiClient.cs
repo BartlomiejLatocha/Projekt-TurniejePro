@@ -81,14 +81,13 @@ public sealed class TeamApiClient(HttpClient http)
 
     /// <summary>
     /// Zwraca zgłoszenia drużyn do turnieju. Przy błędzie połączenia zwraca null.
+    /// Z tokenem organizatora API zwraca też e-mail kontaktowy i ID kapitana (KAN-348); bez tokenu tych pól nie ma.
     /// </summary>
-    public async Task<IReadOnlyList<TeamResponse>?> GetTeamsAsync(Guid tournamentId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<TeamResponse>?> GetTeamsAsync(Guid tournamentId, string? accessToken = null, CancellationToken cancellationToken = default)
     {
         try
         {
-            return await http.GetFromJsonAsync<IReadOnlyList<TeamResponse>>(
-                $"api/v1/teams/tournament/{tournamentId}",
-                cancellationToken);
+            return await GetJsonAsync<IReadOnlyList<TeamResponse>>($"api/v1/teams/tournament/{tournamentId}", accessToken, cancellationToken);
         }
         catch (HttpRequestException)
         {
@@ -110,17 +109,32 @@ public sealed class TeamApiClient(HttpClient http)
 
     /// <summary>
     /// Pobiera drużynę wraz ze składem (publiczny endpoint). Przy błędzie zwraca null.
+    /// Kapitan dostaje e-mail i ID kapitana tylko z własnym tokenem (KAN-348).
     /// </summary>
-    public async Task<TeamResponse?> GetTeamAsync(Guid teamId, CancellationToken cancellationToken = default)
+    public async Task<TeamResponse?> GetTeamAsync(Guid teamId, string? accessToken = null, CancellationToken cancellationToken = default)
     {
         try
         {
-            return await http.GetFromJsonAsync<TeamResponse>($"api/v1/teams/{teamId}", cancellationToken);
+            return await GetJsonAsync<TeamResponse>($"api/v1/teams/{teamId}", accessToken, cancellationToken);
         }
         catch (HttpRequestException)
         {
             return null;
         }
+    }
+
+    private async Task<T?> GetJsonAsync<T>(string url, string? accessToken, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
+        using var response = await http.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
     }
 
     /// <summary>

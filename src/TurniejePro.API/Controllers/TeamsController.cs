@@ -90,7 +90,7 @@ public class TeamsController : ControllerBase
         await _unitOfWork.Teams.AddAsync(team, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return CreatedAtAction(nameof(GetById), new { id = team.Id }, team.ToResponse(tournament));
+        return CreatedAtAction(nameof(GetById), new { id = team.Id }, await ToTeamResponseAsync(team, tournament));
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public class TeamsController : ControllerBase
             {
                 team.ResetToPending();
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return Ok(team.ToResponse(tournament));
+                return Ok(await ToTeamResponseAsync(team, tournament));
             }
 
             return Conflict(new ProblemDetails
@@ -196,7 +196,7 @@ public class TeamsController : ControllerBase
         team.Accept();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse(tournament));
+        return Ok(await ToTeamResponseAsync(team, tournament));
     }
 
     /// <summary>
@@ -256,7 +256,7 @@ public class TeamsController : ControllerBase
         team.Reject();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse(tournament));
+        return Ok(await ToTeamResponseAsync(team, tournament));
     }
 
     /// <summary>
@@ -282,7 +282,7 @@ public class TeamsController : ControllerBase
         var tournament = await _unitOfWork.Tournaments.GetByIdAsync(team.TournamentId, cancellationToken)
             ?? throw new Domain.Exceptions.NotFoundException("Turniej powiązany z tą drużyną nie istnieje.");
 
-        return Ok(team.ToResponse(tournament));
+        return Ok(await ToTeamResponseAsync(team, tournament));
     }
 
     /// <summary>
@@ -300,8 +300,32 @@ public class TeamsController : ControllerBase
         }
 
         var teams = await _unitOfWork.Teams.GetByTournamentIdAsync(tournamentId, cancellationToken);
-        return Ok(teams.Select(t => t.ToResponse(tournament)).ToList());
+        var isOrganizer = await IsOrganizerAsync(tournament);
+        var userId = CurrentUserId();
+
+        return Ok(teams.Select(t => t.ToResponse(tournament, isOrganizer || IsCaptain(t, userId))).ToList());
     }
+
+    // Kontakt (e-mail, ID kapitana) widzi organizator, admin i kapitan tej drużyny (KAN-348)
+    private async Task<TeamResponse> ToTeamResponseAsync(Team team, Tournament tournament)
+    {
+        var includeContact = IsCaptain(team, CurrentUserId()) || await IsOrganizerAsync(tournament);
+        return team.ToResponse(tournament, includeContact);
+    }
+
+    private async Task<bool> IsOrganizerAsync(Tournament tournament)
+    {
+        var authorization = await _authorizationService.AuthorizeAsync(User, tournament, Policies.ManageTournament);
+        return authorization.Succeeded;
+    }
+
+    private Guid? CurrentUserId()
+    {
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(userIdClaim, out var userId) ? userId : null;
+    }
+
+    private static bool IsCaptain(Team team, Guid? userId) => userId is { } id && team.CaptainId == id;
 
     private static string DescribeRegistrationBlock(Domain.Enums.RegistrationBlockReason reason, int maxTeams) => reason switch
     {
@@ -386,7 +410,7 @@ public class TeamsController : ControllerBase
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse(tournament));
+        return Ok(await ToTeamResponseAsync(team, tournament));
     }
 
     /// <summary>
@@ -471,7 +495,7 @@ public class TeamsController : ControllerBase
         team.SetLogo(contentType, data);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Ok(team.ToResponse(tournament));
+        return Ok(await ToTeamResponseAsync(team, tournament));
     }
 
     /// <summary>

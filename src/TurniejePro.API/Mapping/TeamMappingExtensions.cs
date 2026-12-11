@@ -9,8 +9,10 @@ public static class TeamMappingExtensions
 {
     /// <summary>
     /// <paramref name="tournament"/> jest potrzebny do stanu opłaty wpisowej (turniej bezpłatny czy nieopłacone).
+    /// <paramref name="includeContact"/> decyduje o e-mailu kontaktowym i ID kapitana (KAN-348): tylko organizator,
+    /// admin i kapitan drużyny je widzą; w pozostałych odpowiedziach pola są puste.
     /// </summary>
-    public static TeamResponse ToResponse(this Team team, Tournament tournament)
+    public static TeamResponse ToResponse(this Team team, Tournament tournament, bool includeContact = false)
     {
         ArgumentNullException.ThrowIfNull(team);
 
@@ -22,8 +24,8 @@ public static class TeamMappingExtensions
             team.Id,
             team.TournamentId,
             team.Name,
-            team.CaptainId,
-            team.ContactEmail,
+            includeContact ? team.CaptainId : null,
+            includeContact ? team.ContactEmail : null,
             (Contracts.Teams.TeamRegistrationStatus)team.Status,
             team.RegisteredAt,
             players,

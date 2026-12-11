@@ -42,7 +42,7 @@ public sealed class RealtimePropagationTests : IClassFixture<TurniejeProAppFixtu
         // Widz bez logowania ma otwartą tabelę
         await using var context = await _fixture.Browser.NewContextAsync();
         var page = await context.NewPageAsync();
-        await page.GotoAsync($"{_fixture.BlazorBaseUrl}/tournaments/{tournamentId}/standings", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+        await page.GotoInteractiveAsync($"{_fixture.BlazorBaseUrl}/tournaments/{tournamentId}/standings");
         await Expect(page.Locator("tbody tr")).ToHaveCountAsync(2);
         await page.EvaluateAsync("() => { window.loadedOnce = true; }"); // znacznik znika po przeładowaniu strony
 
