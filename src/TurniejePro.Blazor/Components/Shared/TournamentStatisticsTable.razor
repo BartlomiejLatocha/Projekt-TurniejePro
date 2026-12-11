@@ -116,6 +116,9 @@ else
         isLoading = false;
     }
 
+    // Czy to połączenie zostało zapisane w hubie; tylko wtedy wyjście ma sens (KAN-364)
+    private bool realtimeJoined;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender)
@@ -127,6 +130,7 @@ else
         try
         {
             await Realtime.JoinAsync(TournamentId);
+            realtimeJoined = true;
         }
         catch (Exception)
         {
@@ -209,9 +213,20 @@ else
                 _ => "?"
             }));
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         Realtime.TournamentChanged -= OnTournamentChanged;
-        return ValueTask.CompletedTask;
+        if (realtimeJoined)
+        {
+            realtimeJoined = false;
+            try
+            {
+                await Realtime.LeaveAsync(TournamentId);
+            }
+            catch (Exception)
+            {
+                // Połączenie mogło już zniknąć; serwer porzuci grupę razem z połączeniem
+            }
+        }
     }
 }

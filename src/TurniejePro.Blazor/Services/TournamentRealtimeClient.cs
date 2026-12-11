@@ -43,6 +43,30 @@ public sealed partial class TournamentRealtimeClient(IConfiguration configuratio
         }
     }
 
+    /// <summary>
+    /// Zwalnia turniej zapisany przez <see cref="JoinAsync"/> (KAN-364). Wyjście z hubu następuje dopiero, gdy
+    /// zwalnia ją ostatnia strona w obwodzie. Wywołanie bez wcześniejszego dołączenia nic nie robi.
+    /// </summary>
+    public async Task LeaveAsync(Guid tournamentId, CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var hub = connection;
+            if (hub is null)
+            {
+                return;
+            }
+
+            await subscriptions.LeaveAsync(tournamentId, id =>
+                hub.InvokeAsync(TournamentHubContract.LeaveTournament, id, cancellationToken));
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     private HubConnection BuildConnection()
     {
         var baseUrl = configuration["Api:BaseUrl"]?.TrimEnd('/')
