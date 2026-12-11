@@ -71,6 +71,7 @@ Legenda: **tak** (dozwolone), **nie** (zabronione). „Zalogowany” oznacza dow
 | Zgłoszenie drużyny do turnieju | `RegisterTeam` | nie | tak | tak | tak | tak |
 | Edycja drużyny i zawodników | `ManageTeam` | nie | nie | tak | tak | tak |
 | Opłacenie wpisowego (PayPal) | `PayEntryFee` | nie | nie | tak | nie | nie |
+| Wycofanie zgłoszenia drużyny | `WithdrawTeam` | nie | nie | tak | nie | nie |
 | Kibicowanie meczowi tokenami | `Authenticated` | nie | tak | tak | tak | tak |
 
 Uwagi do macierzy:
@@ -94,6 +95,7 @@ Nazwy polityk są stałymi w `TurniejePro.Api/Auth/Policies.cs`. Rejestracja pol
 | `EnterResults` | organizator turnieju meczu albo `Admin` | `IAuthorizationService` + zasób `Tournament` |
 | `ManageTeam` | kapitan drużyny, organizator jej turnieju albo `Admin` | `IAuthorizationService` + zasób `Team` |
 | `PayEntryFee` | kapitan drużyny | `IAuthorizationService` + zasób `Team` (endpointy płatności: [payments.md](payments.md#kontrakt-api)) |
+| `WithdrawTeam` | kapitan drużyny | `IAuthorizationService` + zasób `Team` (`TeamCaptainHandler`, bez wyjątku dla admina i organizatora) |
 
 Politykę nazywamy od **czynności**, nie od roli. `EnterResults` ma dziś to samo wymaganie co `ManageTournament`, ale jest osobną polityką: jeśli kiedyś kapitan będzie mógł zgłaszać wyniki, zmienia się jedno miejsce.
 
@@ -139,6 +141,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | `POST /api/v1/teams/{id}/payment/order`, `POST /api/v1/teams/{id}/payment/capture` | `PayEntryFee` (tylko kapitan drużyny) |
 | `GET /api/v1/tournaments/{id}/payments/summary` | `ManageTournament` (organizator turnieju, admin) |
 | `GET /api/v1/teams/{id}/payment` | `PayEntryFee` albo `ManageTournament` (kapitan, organizator turnieju, admin) |
+| `PATCH /api/v1/teams/{id}/withdraw` | `WithdrawTeam` (tylko kapitan drużyny) |
 
 ## Jak zabezpieczyć nowy endpoint
 
@@ -311,3 +314,4 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | 11.12.2026 | Limit prób logowania i rejestracji na adres IP (10 na minutę, `429`); adres przeglądarki z Blazora w `X-Forwarded-For`, zaufany tylko od loopback | KAN-350 |
 | 11.12.2026 | Polityka haseł: min. 8 znaków, wielka i mała litera, cyfra; wszystkie błędy Identity po polsku | KAN-351 |
 | 11.12.2026 | Refresh token z rotacją; 60 s karencji dla tokena zamienionego przy rotacji (karty przeglądarki), bez karencji po wylogowaniu | KAN-354 |
+| 11.12.2026 | Wycofanie zgłoszenia tylko przez kapitana (`WithdrawTeam`), także bez wyjątku dla admina: to decyzja drużyny, a organizator ma do dyspozycji odrzucenie | KAN-366 |

@@ -138,7 +138,23 @@ Zasady:
 | Termin | chwila zgłoszenia nie jest wcześniejsza niż termin rozpoczęcia turnieju (`startsAt`) | Upłynął termin zgłoszeń (termin rozpoczęcia turnieju). |
 | Limit | liczba zgłoszeń zajmujących miejsce (oczekujących i zaakceptowanych) osiągnęła `maxTeams` | Osiągnięto maksymalny limit zarejestrowanych drużyn (N). |
 
-Osobnego terminu zgłoszeń nie ma: zgłoszenia przyjmowane są do chwili rozpoczęcia turnieju. Do limitu liczą się zgłoszenia oczekujące i zaakceptowane (`Tournament.ActiveTeamsCount`). **Odrzucone zgłoszenie zwalnia miejsce**, więc po odrzuceniu drużyny w pełnym turnieju można zgłosić kolejną. Tę samą liczbę sprawdza zmiana limitu w `PUT /api/v1/tournaments/{id}`: nowy limit nie może być mniejszy niż liczba zgłoszeń oczekujących i zaakceptowanych.
+Osobnego terminu zgłoszeń nie ma: zgłoszenia przyjmowane są do chwili rozpoczęcia turnieju. Do limitu liczą się zgłoszenia oczekujące i zaakceptowane (`Tournament.ActiveTeamsCount`). **Odrzucone i wycofane zgłoszenie zwalnia miejsce**, więc po odrzuceniu albo wycofaniu drużyny w pełnym turnieju można zgłosić kolejną. Nazwa drużyny musi być unikalna w turnieju (`400` „Nazwa drużyny zajęta”); wycofane zgłoszenie zwalnia nazwę, odrzucone nie (organizator może je przywrócić). Tę samą liczbę sprawdza zmiana limitu w `PUT /api/v1/tournaments/{id}`: nowy limit nie może być mniejszy niż liczba zgłoszeń oczekujących i zaakceptowanych.
+
+
+### Wycofanie zgłoszenia
+
+`PATCH /api/v1/teams/{id}/withdraw` (tylko kapitan drużyny) zwraca `TeamResponse` ze statusem `Withdrawn` (`TeamRegistrationStatus = 4`). Wycofanie jest dozwolone przed startem turnieju dla zgłoszeń oczekujących i zaakceptowanych; opłacone wpisowe wraca automatycznie (`paymentStatus: Refunded`).
+
+| Sytuacja | Kod |
+|---|---|
+| Wycofano | `200` |
+| Turniej rozpoczęty, zgłoszenie już odrzucone lub wycofane | `400` |
+| Brak logowania / nie kapitan (także organizator i admin) | `401` / `403` |
+| Nieznana drużyna | `404` |
+| Akceptacja lub odrzucenie wycofanego zgłoszenia | `409` |
+| PayPal nie wykonał zwrotu | `502`, zgłoszenie bez zmian |
+
+Wycofane zgłoszenie nie jest zwracane przez `GET /api/v1/teams/tournament/{id}`; zostaje w `GET /api/v1/me/teams` kapitana. Szczegóły zwrotu: [payments.md](payments.md#wycofanie-zgłoszenia-przez-kapitana-kan-366-kan-367).
 
 ## Wzorzec: jak wygląda DTO
 
