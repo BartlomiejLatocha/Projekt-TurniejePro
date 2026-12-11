@@ -15,4 +15,10 @@ public class RefreshToken
     public DateTimeOffset ExpiresAt { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }
+
+    /// <summary>
+    /// Kiedy token zamieniono na nowy przy odświeżeniu (rotacja). Puste, gdy token unieważniono wylogowaniem
+    /// albo po wykryciu kradzieży. Odróżnia rotację od wylogowania przy okresie karencji (KAN-354).
+    /// </summary>
+    public DateTimeOffset? ReplacedAt { get; set; }
 }

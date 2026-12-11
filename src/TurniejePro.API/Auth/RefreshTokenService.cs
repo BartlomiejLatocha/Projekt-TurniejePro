@@ -8,8 +8,10 @@ using TurniejePro.Data.Identity;
 namespace TurniejePro.Api.Auth;
 
 /// <summary>
-/// Refresh tokeny z rotacją (KAN-355). Każde odświeżenie unieważnia stary token i wydaje nowy.
+/// Refresh tokeny z rotacją (KAN-354, KAN-355). Każde odświeżenie unieważnia stary token i wydaje nowy.
 /// Ponowne użycie już unieważnionego tokena oznacza kradzież, więc unieważniamy wszystkie tokeny użytkownika.
+/// Wyjątek: token zamieniony przy rotacji chwilę wcześniej (<see cref="JwtOptions.RefreshTokenReuseGraceSeconds"/>),
+/// bo kilka kart przeglądarki dzieli jedną sesję i odświeża ją prawie jednocześnie.
 /// </summary>
 public sealed class RefreshTokenService(TurniejeProDbContext db, IOptions<JwtOptions> options, TimeProvider timeProvider) : IRefreshTokenService
 {
@@ -40,6 +42,12 @@ public sealed class RefreshTokenService(TurniejeProDbContext db, IOptions<JwtOpt
 
         if (token.RevokedAt is not null)
         {
+            if (WithinReuseGrace(token, now))
+            {
+                // Druga karta odświeża tę samą sesję: dostaje własny nowy token, pozostałe tokeny zostają ważne
+                return token.UserId;
+            }
+
             // Ponowne użycie zamienionego tokena: unieważniamy wszystkie aktywne tokeny tego użytkownika.
             await db.RefreshTokens
                 .Where(t => t.UserId == token.UserId && t.RevokedAt == null)
@@ -53,6 +61,7 @@ public sealed class RefreshTokenService(TurniejeProDbContext db, IOptions<JwtOpt
         }
 
         token.RevokedAt = now;
+        token.ReplacedAt = now;
         await db.SaveChangesAsync(cancellationToken);
         return token.UserId;
     }
@@ -60,14 +69,21 @@ public sealed class RefreshTokenService(TurniejeProDbContext db, IOptions<JwtOpt
     public async Task RevokeAsync(string rawToken, CancellationToken cancellationToken = default)
     {
         var token = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == Hash(rawToken), cancellationToken);
-        if (token is null || token.RevokedAt is not null)
+        if (token is null || (token.RevokedAt is not null && token.ReplacedAt is null))
         {
             return;
         }
 
-        token.RevokedAt = timeProvider.GetUtcNow();
+        // Wylogowanie tokena zamienionego chwilę wcześniej odbiera mu też karencję
+        token.RevokedAt ??= timeProvider.GetUtcNow();
+        token.ReplacedAt = null;
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    private bool WithinReuseGrace(RefreshToken token, DateTimeOffset now) =>
+        token.ReplacedAt is { } replacedAt
+        && token.ExpiresAt > now
+        && now - replacedAt <= TimeSpan.FromSeconds(options.Value.RefreshTokenReuseGraceSeconds);
 
     private static string Hash(string rawToken) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
