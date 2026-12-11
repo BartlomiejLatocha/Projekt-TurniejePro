@@ -117,7 +117,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 
 | Endpoint | Polityka |
 |---|---|
-| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | `AllowAnonymous` |
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | `AllowAnonymous`, limit prób na adres IP (`429`) |
 | `GET /api/v1/auth/me` | `Authenticated` |
 | `GET /api/v1/me/tournaments`, `GET /api/v1/me/teams` | `Authenticated` (każdy widzi tylko swoje: `OrganizerId` / `CaptainId` równe `sub`, także admin) |
 | `GET /api/v1/health` | `AllowAnonymous` |
@@ -195,10 +195,23 @@ Zasady:
 | Poprawny token, ale zasób nie należy do użytkownika (np. cudzy turniej) | `403 Forbidden` |
 | Zasób nie istnieje | `404 Not Found` |
 | Użytkownik ma uprawnienie, ale operacja łamie regułę biznesową | `400 Bad Request` lub `409 Conflict` |
+| Za dużo prób logowania lub rejestracji z jednego adresu IP | `429 Too Many Requests` (zob. [Limit prób logowania i rejestracji](#limit-prób-logowania-i-rejestracji)) |
 
 Turnieje i drużyny są publiczne, więc dla cudzego zasobu zwracamy `403`, a nie `404`: ukrywanie jego istnienia nic nie daje.
 
 Przy logowaniu „nie ma takiego użytkownika” i „złe hasło” zwracają **ten sam** `401`, żeby nie ujawniać, które adresy e-mail mają konta.
+
+## Limit prób logowania i rejestracji
+
+`POST /api/v1/auth/login` i `POST /api/v1/auth/register` mają limit żądań z jednego adresu IP (polityka `auth`, `[EnableRateLimiting(RateLimitPolicies.Auth)]`, kod w `src/TurniejePro.API/Auth/AuthRateLimiting.cs`). Chroni to przed zgadywaniem haseł i masowym zakładaniem kont.
+
+- **Limit:** 10 żądań na minutę (okno stałe), osobno dla każdego endpointu i adresu IP. Nieudane logowania nie blokują więc rejestracji. Liczy się każde żądanie, także udane logowanie.
+- **Konfiguracja:** sekcja `RateLimiting:Auth` w `appsettings.json` (`PermitLimit`, `WindowSeconds`). Wartości muszą być większe od 0, inaczej API nie wystartuje.
+- **Po przekroczeniu:** `429 Too Many Requests` z ProblemDetails (tytuł „Zbyt wiele prób”, w `detail` za ile sekund można spróbować ponownie) i nagłówkiem `Retry-After` w sekundach. Blazor pokazuje treść `detail` pod formularzem.
+- **Blokada konta zostaje:** niezależnie od limitu Identity blokuje konto po kilku błędnych hasłach (`lockoutOnFailure: true`). Limit IP chroni przed próbami na wiele kont, blokada przed próbami na jedno konto.
+- **Adres za Blazorem:** Blazor Server wywołuje API ze swojego serwera, więc bez dodatkowego kroku API widziałoby jeden adres dla wszystkich użytkowników. Blazor zapamiętuje adres przeglądarki przy podłączeniu obwodu (`ClientAddressCircuitHandler`) i wysyła go w `X-Forwarded-For` przy logowaniu, rejestracji i odświeżeniu tokena. API bierze ten nagłówek pod uwagę (`UseForwardedHeaders`) **tylko od zaufanego nadawcy**, domyślnie z adresu loopback, czyli lokalnego serwera Blazora. Od innych nadawców nagłówek jest ignorowany, więc nie da się nim obejść limitu.
+- **Wdrożenie na osobnych serwerach:** gdy Blazor i API stoją na różnych maszynach albo za reverse proxy, adres serwera Blazora (lub proxy) trzeba dopisać do `ForwardedHeadersOptions.KnownProxies`. Inaczej wszyscy użytkownicy dzielą jeden limit.
+- **Testy:** `tests/TurniejePro.Tests/AuthRateLimitingIntegrationTests.cs` (limit 3, osobne adresy w każdym teście). Pozostałe testy integracyjne mają limit podniesiony w `CustomWebApplicationFactory`, bo TestServer nie podaje adresu klienta.
 
 ## Reguły oparte o zasób
 
@@ -257,3 +270,4 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | 14.11.2026 | Wyniki wpisuje tylko organizator turnieju (kapitan nie) | KAN-278 |
 | 14.11.2026 | Podgląd, eksport i statystyki są publiczne, także bez logowania | KAN-278 |
 | 14.11.2026 | Dla cudzego zasobu zwracamy `403`, a nie `404` | KAN-278 |
+| 11.12.2026 | Limit prób logowania i rejestracji na adres IP (10 na minutę, `429`); adres przeglądarki z Blazora w `X-Forwarded-For`, zaufany tylko od loopback | KAN-350 |

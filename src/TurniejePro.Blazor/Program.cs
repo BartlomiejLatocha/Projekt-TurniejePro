@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using TurniejePro.Blazor.Components;
 using TurniejePro.Blazor.Services;
 
@@ -20,6 +21,11 @@ builder.Services.AddHttpClient<MatchApiClient>(ConfigureApiBaseAddress);
 builder.Services.AddHttpClient<ProfileApiClient>(ConfigureApiBaseAddress);
 builder.Services.AddHttpClient<PaymentApiClient>(ConfigureApiBaseAddress);
 builder.Services.AddScoped<AuthSession>();
+
+// Adres przeglądarki dla limitu prób logowania w API (KAN-350)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ClientAddress>();
+builder.Services.AddScoped<CircuitHandler, ClientAddressCircuitHandler>();
 builder.Services.AddScoped<TournamentRealtimeClient>();
 
 var app = builder.Build();

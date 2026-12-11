@@ -119,7 +119,7 @@ public class AuthSessionTests
         new(statusCode) { Content = JsonContent.Create(body) };
 
     private static AuthApiClient CreateClient(HttpMessageHandler handler) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") });
+        new(new HttpClient(handler) { BaseAddress = new Uri("https://api.test/") }, new ClientAddress());
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {

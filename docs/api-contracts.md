@@ -63,6 +63,7 @@ Przestrzeń nazw odpowiada folderowi: `TurniejePro.Contracts.<Zasób>`, np. `Tur
 | Zmiana (PUT/PATCH) | `200 OK` lub `204 No Content` | `400`, `404`, `409` |
 | Usunięcie (DELETE) | `204 No Content` | `404` |
 | Każda operacja | | `401` (brak logowania), `403` (brak uprawnień) |
+| Logowanie i rejestracja | | `429 Too Many Requests` z nagłówkiem `Retry-After` (limit prób na adres IP, [authorization.md](authorization.md#limit-prób-logowania-i-rejestracji)) |
 
 Kody odpowiedzi opisujemy w kontrolerach atrybutami `[ProducesResponseType]`, żeby były widoczne w Swaggerze.
 

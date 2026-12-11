@@ -18,6 +18,7 @@ public static class ProblemTitles
     public const string NotFound = "Nie znaleziono zasobu";
     public const string Conflict = "Konflikt z bieżącym stanem danych";
     public const string ServerError = "Wystąpił nieoczekiwany błąd serwera";
+    public const string TooManyRequests = "Zbyt wiele prób";
     public const string PaymentProvider = "Płatność chwilowo niedostępna";
     public const string Error = "Wystąpił błąd";
 
@@ -35,6 +36,7 @@ public static class ProblemTitles
         "Conflict",
         "Unsupported Media Type",
         "Unprocessable Entity",
+        "Too Many Requests",
         "Internal Server Error"
     };
 
@@ -65,6 +67,7 @@ public static class ProblemTitles
         StatusCodes.Status403Forbidden => Forbidden,
         StatusCodes.Status404NotFound => NotFound,
         StatusCodes.Status409Conflict => Conflict,
+        StatusCodes.Status429TooManyRequests => TooManyRequests,
         >= StatusCodes.Status500InternalServerError => ServerError,
         _ => Error
     };

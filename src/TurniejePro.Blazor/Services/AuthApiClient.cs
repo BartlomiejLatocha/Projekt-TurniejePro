@@ -7,8 +7,11 @@ namespace TurniejePro.Blazor.Services;
 /// <summary>
 /// Klient HTTP do endpointów rejestracji i logowania w TurniejePro.Api.
 /// </summary>
-public sealed class AuthApiClient(HttpClient http)
+public sealed class AuthApiClient(HttpClient http, ClientAddress clientAddress)
 {
+    /// <summary>Nagłówek z adresem przeglądarki; API ufa mu tylko od lokalnego serwera Blazora (KAN-350).</summary>
+    public const string ForwardedForHeader = "X-Forwarded-For";
+
     public Task<AuthOutcome> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default) =>
         SendAsync("api/v1/auth/register", request, cancellationToken);
 
@@ -38,7 +41,13 @@ public sealed class AuthApiClient(HttpClient http)
     {
         try
         {
-            using var response = await http.PostAsJsonAsync(url, request, cancellationToken);
+            using var message = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(request) };
+            if (!string.IsNullOrWhiteSpace(clientAddress.Value))
+            {
+                message.Headers.TryAddWithoutValidation(ForwardedForHeader, clientAddress.Value);
+            }
+
+            using var response = await http.SendAsync(message, cancellationToken);
             if (response.IsSuccessStatusCode)
             {
                 var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken);
@@ -67,6 +76,12 @@ public sealed class AuthApiClient(HttpClient http)
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             return "Konto o podanym adresie e-mail już istnieje.";
+        }
+
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            // API podaje w detail, za ile sekund można spróbować ponownie
+            return await ApiError.ReadMessageAsync(response, cancellationToken);
         }
 
         if (response.StatusCode == HttpStatusCode.BadRequest)
