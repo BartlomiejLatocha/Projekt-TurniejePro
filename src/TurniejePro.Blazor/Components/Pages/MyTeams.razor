@@ -3,10 +3,12 @@
 @using TurniejePro.Blazor.Services
 @using TurniejePro.Contracts.Profile
 @using TurniejePro.Contracts.Teams
+@using TurniejePro.Contracts.Payments
 @using TurniejePro.Contracts.Tournaments
 @implements IDisposable
 @inject AuthSession Session
 @inject ProfileApiClient ProfileApi
+@inject TeamApiClient TeamApi
 
 <PageTitle>Moje drużyny</PageTitle>
 
@@ -30,6 +32,11 @@ else if (teams is null || teams.Count == 0)
 }
 else
 {
+    @if (actionMessage is not null)
+    {
+        <div class="alert @(actionIsError ? "alert-danger" : "alert-success")" role="alert">@actionMessage</div>
+    }
+
     <div class="table-responsive">
         <table class="table align-middle">
             <thead>
@@ -66,6 +73,22 @@ else
                             {
                                 <span class="text-muted" title="Turniej już rozpoczęty">—</span>
                             }
+
+                            @if (TeamWithdrawalRules.CanWithdraw(team.Status, team.TournamentStatus))
+                            {
+                                @if (confirmingWithdrawId == team.Id)
+                                {
+                                    <div class="mt-2 small">
+                                        <p class="mb-1">Wycofać zgłoszenie? @TeamWithdrawalRules.RefundNotice(team.PaymentStatus, team.TournamentEntryFee)</p>
+                                        <button type="button" class="btn btn-sm btn-danger" disabled="@withdrawing" @onclick="() => WithdrawAsync(team)">Potwierdź wycofanie</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => confirmingWithdrawId = null">Anuluj</button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-danger mt-2" @onclick="() => confirmingWithdrawId = team.Id">Wycofaj zgłoszenie</button>
+                                }
+                            }
                         </td>
                     </tr>
                 }
@@ -78,6 +101,10 @@ else
     private IReadOnlyList<MyTeamResponse>? teams;
     private string? errorMessage;
     private bool isLoading = true;
+    private Guid? confirmingWithdrawId;
+    private bool withdrawing;
+    private string? actionMessage;
+    private bool actionIsError;
 
     protected override async Task OnInitializedAsync()
     {
@@ -116,11 +143,30 @@ else
     private static bool IsEditable(TournamentStatus status) =>
         status is TournamentStatus.Draft or TournamentStatus.RegistrationOpen;
 
+    private async Task WithdrawAsync(MyTeamResponse team)
+    {
+        var accessToken = Session.Current?.AccessToken;
+        if (accessToken is null)
+        {
+            return;
+        }
+
+        withdrawing = true;
+        var result = await TeamApi.WithdrawTeamAsync(team.Id, accessToken);
+        withdrawing = false;
+        confirmingWithdrawId = null;
+
+        actionIsError = result.ErrorMessage is not null;
+        actionMessage = result.ErrorMessage ?? $"Zgłoszenie drużyny „{team.Name}” zostało wycofane.";
+        await LoadAsync();
+    }
+
     private static string RegistrationLabel(TeamRegistrationStatus status) => status switch
     {
         TeamRegistrationStatus.Pending => "Oczekuje",
         TeamRegistrationStatus.Accepted => "Zaakceptowana",
         TeamRegistrationStatus.Rejected => "Odrzucona",
+        TeamRegistrationStatus.Withdrawn => "Wycofane",
         _ => status.ToString()
     };
 

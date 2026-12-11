@@ -45,7 +45,7 @@ public sealed record TournamentPaymentSummary(
                 case TeamPaymentStatus.Refunded:
                     refunded++;
                     break;
-                case TeamPaymentStatus.Unpaid when team.Status != TeamRegistrationStatus.Rejected:
+                case TeamPaymentStatus.Unpaid when !team.IsOutOfRegistration:
                     unpaid++;
                     break;
             }

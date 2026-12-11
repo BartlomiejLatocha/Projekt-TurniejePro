@@ -90,11 +90,11 @@ else
                                 <td><PaymentBadge Status="@team.PaymentStatus" /></td>
                             }
                             <td class="d-flex gap-2">
-                                @if (team.Status != TeamRegistrationStatus.Accepted)
+                                @if (team.Status is not (TeamRegistrationStatus.Accepted or TeamRegistrationStatus.Withdrawn))
                                 {
                                     <button class="btn btn-sm btn-success" disabled="@(busyTeamId is not null)" @onclick="() => DecideAsync(team, accept: true)">Akceptuj</button>
                                 }
-                                @if (team.Status != TeamRegistrationStatus.Rejected)
+                                @if (team.Status is not (TeamRegistrationStatus.Rejected or TeamRegistrationStatus.Withdrawn))
                                 {
                                     <button class="btn btn-sm btn-outline-danger" disabled="@(busyTeamId is not null)" @onclick="() => DecideAsync(team, accept: false)">Odrzuć</button>
                                 }
@@ -258,6 +258,7 @@ else
         TeamRegistrationStatus.Pending => "Oczekuje",
         TeamRegistrationStatus.Accepted => "Zaakceptowana",
         TeamRegistrationStatus.Rejected => "Odrzucona",
+        TeamRegistrationStatus.Withdrawn => "Wycofane",
         _ => status.ToString()
     };
 }

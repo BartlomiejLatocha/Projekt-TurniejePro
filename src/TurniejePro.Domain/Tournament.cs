@@ -183,10 +183,10 @@ public class Tournament
     }
 
     /// <summary>
-    /// Liczba zgłoszeń zajmujących miejsce w limicie drużyn: oczekujących i zaakceptowanych. Odrzucone zgłoszenie
-    /// zwalnia miejsce, więc się nie liczy.
+    /// Liczba zgłoszeń zajmujących miejsce w limicie drużyn: oczekujących i zaakceptowanych. Odrzucone i wycofane
+    /// zgłoszenie zwalnia miejsce, więc się nie liczy.
     /// </summary>
-    public int ActiveTeamsCount => Teams.Count(team => team.Status != TeamRegistrationStatus.Rejected);
+    public int ActiveTeamsCount => Teams.Count(team => !team.IsOutOfRegistration);
 
     // Zgłoszenia są otwarte w szkicu i w zapisach. Szkic nie blokuje zgłoszeń, żeby istniejące przepływy (np. testy
     // i szybkie turnieje) działały bez dodatkowego kroku. Blokują je dopiero: start i zakończenie turnieju.
@@ -307,7 +307,7 @@ public class Tournament
         EnsureCanChange(changed, asAdmin);
 
         if (changed.Contains(FieldPlayerLimits)
-            && Teams.Any(t => t.Status != TeamRegistrationStatus.Rejected
+            && Teams.Any(t => !t.IsOutOfRegistration
                 && (t.Players.Count < newMinPlayers || t.Players.Count > newMaxPlayers)))
         {
             throw new BusinessRuleException("Istnieją zgłoszone drużyny, których liczba zawodników nie mieści się w nowym zakresie.");

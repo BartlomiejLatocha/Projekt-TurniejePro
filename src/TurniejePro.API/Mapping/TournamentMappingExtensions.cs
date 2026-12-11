@@ -32,7 +32,8 @@ public static class TournamentMappingExtensions
             tournament.MaxTeams,
             tournament.IsStarted,
             tournament.OrganizerId,
-            tournament.Teams?.Count ?? 0,
+            // Licznik zgodny z limitem: odrzucone i wycofane zgłoszenia nie zajmują miejsca (KAN-367)
+            tournament.ActiveTeamsCount,
             new ScoringRulesRequest(
                 tournament.ScoringRules.PointsForWin,
                 tournament.ScoringRules.PointsForDraw,

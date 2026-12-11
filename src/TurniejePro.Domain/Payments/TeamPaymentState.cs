@@ -48,7 +48,7 @@ public sealed record TeamPaymentState(
             return new TeamPaymentState(TeamPaymentStatus.Paid, paid.Amount, paid.Currency, paid.CompletedAt, null);
         }
 
-        var refunded = team.Status == TeamRegistrationStatus.Rejected
+        var refunded = team.IsOutOfRegistration
             ? team.Payments
                 .Where(p => p.Status == PaymentStatus.Refunded)
                 .OrderByDescending(p => p.RefundedAt)
