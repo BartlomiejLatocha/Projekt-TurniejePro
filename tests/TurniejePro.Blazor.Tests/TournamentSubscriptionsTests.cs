@@ -114,4 +114,62 @@ public class TournamentSubscriptionsTests
 
         Assert.Equal(tournamentId, received);
     }
+
+    [Fact]
+    public async Task Leave_WhileAnotherPageStillUsesTournament_DoesNotLeaveHub()
+    {
+        var subscriptions = new TournamentSubscriptions();
+        var tournamentId = Guid.NewGuid();
+        var leaves = 0;
+        Task Leave(Guid id)
+        {
+            leaves++;
+            return Task.CompletedTask;
+        }
+
+        await subscriptions.JoinAsync(tournamentId, _ => Task.CompletedTask);
+        await subscriptions.JoinAsync(tournamentId, _ => Task.CompletedTask);
+
+        await subscriptions.LeaveAsync(tournamentId, Leave);
+
+        Assert.Equal(0, leaves);
+        Assert.Equal([tournamentId], subscriptions.Snapshot());
+    }
+
+    [Fact]
+    public async Task Leave_LastPage_LeavesHubOnceAndForgetsTournament()
+    {
+        var subscriptions = new TournamentSubscriptions();
+        var tournamentId = Guid.NewGuid();
+        var left = new List<Guid>();
+        Task Leave(Guid id)
+        {
+            left.Add(id);
+            return Task.CompletedTask;
+        }
+
+        await subscriptions.JoinAsync(tournamentId, _ => Task.CompletedTask);
+        await subscriptions.JoinAsync(tournamentId, _ => Task.CompletedTask);
+        await subscriptions.LeaveAsync(tournamentId, Leave);
+        await subscriptions.LeaveAsync(tournamentId, Leave);
+
+        Assert.Equal([tournamentId], left);
+        Assert.Empty(subscriptions.Snapshot());
+    }
+
+    [Fact]
+    public async Task Leave_WithoutJoin_DoesNothing()
+    {
+        var subscriptions = new TournamentSubscriptions();
+        var calls = 0;
+        Task Leave(Guid id)
+        {
+            calls++;
+            return Task.CompletedTask;
+        }
+
+        await subscriptions.LeaveAsync(Guid.NewGuid(), Leave);
+
+        Assert.Equal(0, calls);
+    }
 }
