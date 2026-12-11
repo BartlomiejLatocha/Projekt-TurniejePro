@@ -74,6 +74,46 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // KAN-352: słabe hasło daje 400 z listą wymagań po polsku (kod błędu zostaje po angielsku)
+    [Theory]
+    [InlineData("abcdefg1", "PasswordRequiresUpper", "wielką literę")]
+    [InlineData("ABCDEFG1", "PasswordRequiresLower", "małą literę")]
+    [InlineData("Abcdefgh", "PasswordRequiresDigit", "cyfrę")]
+    public async Task Register_PasswordMissingRule_Returns400WithPolishRequirement(string password, string code, string polishFragment)
+    {
+        var request = new RegisterRequest($"rule_{Guid.NewGuid()}@test.com", password);
+
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains(code, body);
+        Assert.Contains(polishFragment, body);
+    }
+
+    [Fact]
+    public async Task Register_PasswordShorterThan8_Returns400WithPolishLength()
+    {
+        var request = new RegisterRequest($"short_{Guid.NewGuid()}@test.com", "Abc1234");
+
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Hasło musi mieć od 8 do 100 znaków", body);
+    }
+
+    [Fact]
+    public async Task Register_PasswordWithoutSpecialCharacter_Returns201()
+    {
+        // Znaki specjalne nie są wymagane, więc hasło z wielką literą, małą i cyfrą przechodzi
+        var request = new RegisterRequest($"plain_{Guid.NewGuid()}@test.com", "Abcdefg1");
+
+        var response = await _client.PostAsJsonAsync("/api/v1/auth/register", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     [Fact]
     public async Task Login_ValidCredentials_Returns200OKWithToken()
     {

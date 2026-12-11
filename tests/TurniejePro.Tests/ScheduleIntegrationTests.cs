@@ -172,6 +172,25 @@ public class ScheduleIntegrationTests : IClassFixture<CustomWebApplicationFactor
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task POST_GenerateSchedule_WithPendingTeam_Returns400AndCreatesNothing()
+    {
+        // KAN-346: zgłoszenie oczekujące nie wejdzie do terminarza, więc generowanie jest zablokowane
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _testTokens.ForRoles("Admin", "Organizer"));
+        var tournamentId = await SeedTournamentWithTeamsAsync(TournamentFormat.League, 4);
+        await SeedPendingTeamAsync(tournamentId);
+
+        var response = await _client.PostAsync($"/api/v1/tournaments/{tournamentId}/schedule", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("zgłoszenia czekające na decyzję: 1", body);
+
+        var scheduleResponse = await _client.GetAsync($"/api/v1/tournaments/{tournamentId}/schedule");
+        Assert.Equal(HttpStatusCode.NotFound, scheduleResponse.StatusCode);
+        Assert.NotEqual(ContractStatus.InProgress, (await GetTournamentAsync(tournamentId)).Status);
+    }
+
     // --- Cykl życia turnieju (KAN-290) ---
 
     [Fact]

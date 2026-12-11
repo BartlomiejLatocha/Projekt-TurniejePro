@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.Logging;
 using TurniejePro.Contracts.Realtime;
 
 namespace TurniejePro.Blazor.Services;
@@ -8,9 +9,12 @@ namespace TurniejePro.Blazor.Services;
 /// komponentom informację, że wynik meczu w turnieju się zmienił. Komponenty same pobierają dane z API.
 /// Zdarzenia przychodzą z wątku SignalR, więc odbiorcy odświeżają się przez <c>InvokeAsync</c>.
 /// </summary>
-public sealed class TournamentRealtimeClient(IConfiguration configuration) : IAsyncDisposable
+public sealed partial class TournamentRealtimeClient(IConfiguration configuration, ILogger<TournamentRealtimeClient> logger) : IAsyncDisposable
 {
-    private readonly HashSet<Guid> joined = [];
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Nie udało się ponownie dołączyć do turnieju {TournamentId} po reconnect.")]
+    private partial void LogRejoinFailed(Guid tournamentId, Exception exception);
+
+    private readonly TournamentSubscriptions subscriptions = new();
     private readonly SemaphoreSlim gate = new(1, 1);
     private HubConnection? connection;
 
@@ -29,10 +33,9 @@ public sealed class TournamentRealtimeClient(IConfiguration configuration) : IAs
                 await connection.StartAsync(cancellationToken);
             }
 
-            if (joined.Add(tournamentId))
-            {
-                await connection.InvokeAsync(TournamentHubContract.JoinTournament, tournamentId, cancellationToken);
-            }
+            // Turniej zapamiętujemy dopiero po udanym dołączeniu (KAN-362), żeby nieudana próba nie blokowała kolejnych
+            await subscriptions.JoinAsync(tournamentId, id =>
+                connection.InvokeAsync(TournamentHubContract.JoinTournament, id, cancellationToken));
         }
         finally
         {
@@ -54,12 +57,12 @@ public sealed class TournamentRealtimeClient(IConfiguration configuration) : IAs
             notification => TournamentChanged?.Invoke(notification.TournamentId));
 
         // Po ponownym połączeniu serwer nie pamięta grup, więc dopisujemy turnieje jeszcze raz
+        // Błąd jednego turnieju (np. usuniętego w międzyczasie) jest logowany, a pozostałe dołączają normalnie (KAN-363)
         hub.Reconnected += async _ =>
         {
-            foreach (var tournamentId in joined.ToList())
-            {
-                await hub.InvokeAsync(TournamentHubContract.JoinTournament, tournamentId);
-            }
+            await subscriptions.RejoinAllAsync(
+                id => hub.InvokeAsync(TournamentHubContract.JoinTournament, id),
+                (id, exception) => LogRejoinFailed(id, exception));
         };
 
         return hub;

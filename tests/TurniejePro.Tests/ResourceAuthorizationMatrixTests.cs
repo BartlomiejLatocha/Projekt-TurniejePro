@@ -161,7 +161,8 @@ public class ResourceAuthorizationMatrixTests : IClassFixture<CustomWebApplicati
     public async Task Endpoint_ReturnsExpectedStatusForCaller_AndRefusalChangesNothing(string endpointName, Caller caller)
     {
         var endpoint = Endpoints[endpointName];
-        var ids = await SeedAsync(endpoint.NeedsMatch);
+        // Generowanie terminarza nie przechodzi, gdy są zgłoszenia oczekujące (KAN-346), więc w tym przypadku ich nie dodajemy
+        var ids = await SeedAsync(endpoint.NeedsMatch, withPending: endpointName != "POST /tournaments/{id}/schedule");
         var token = await TokenForAsync(caller, ids);
 
         var response = await SendAsync(endpoint, ids, token);
@@ -255,7 +256,7 @@ public class ResourceAuthorizationMatrixTests : IClassFixture<CustomWebApplicati
     /// Turniej ligowy z organizatorem, trzema zaakceptowanymi drużynami (kapitanem pierwszej jest <c>CaptainId</c>)
     /// i jedną oczekującą drużyną tego samego kapitana. Opcjonalnie z jednym meczem pierwszej z drużyn z drugą.
     /// </summary>
-    private async Task<ResourceIds> SeedAsync(bool withMatch)
+    private async Task<ResourceIds> SeedAsync(bool withMatch, bool withPending = true)
     {
         var ownerId = Guid.NewGuid();
         var captainId = Guid.NewGuid();
@@ -275,7 +276,7 @@ public class ResourceAuthorizationMatrixTests : IClassFixture<CustomWebApplicati
             .ToList();
         var pending = new Team("Oczekująca", tournament.Id, captainId);
 
-        foreach (var team in accepted.Append(pending))
+        foreach (var team in withPending ? accepted.Append(pending) : accepted)
         {
             tournament.Teams.Add(team);
         }

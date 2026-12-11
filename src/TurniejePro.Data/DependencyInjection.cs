@@ -25,13 +25,15 @@ public static class DependencyInjection
 
         services.AddIdentityCore<ApplicationUser>(options =>
         {
-            options.Password.RequireDigit = true;
+            // Polityka KAN-352: min. 8 znaków, wielka i mała litera, cyfra (znaki specjalne nie są wymagane)
+            options.Password.RequiredLength = 8;
+            options.Password.RequireUppercase = true;
             options.Password.RequireLowercase = true;
-            options.Password.RequireUppercase = false;
+            options.Password.RequireDigit = true;
             options.Password.RequireNonAlphanumeric = false;
-            options.Password.RequiredLength = 6;
             options.User.RequireUniqueEmail = true;
         })
+        .AddErrorDescriber<PolishIdentityErrorDescriber>()
         .AddRoles<IdentityRole<Guid>>()
         .AddEntityFrameworkStores<TurniejeProDbContext>()
         .AddSignInManager();

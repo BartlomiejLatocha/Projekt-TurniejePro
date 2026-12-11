@@ -4,6 +4,7 @@
 @using TurniejePro.Blazor.Services
 @using TurniejePro.Contracts.Teams
 @using TurniejePro.Contracts.Matches
+@using TurniejePro.Contracts.Payments
 @using TurniejePro.Contracts.Tournaments
 @inject TournamentApiClient TournamentApi
 @inject TeamApiClient TeamApi
@@ -53,6 +54,14 @@ else
 
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     @* Generowanie terminarza rozpoczyna turniej, a rozpoczętego turnieju nie można usunąć (API zwraca błąd). *@
+                    @if (canChangeLifecycle && pendingTeamsCount > 0 && confirmAction is null)
+                    {
+                        <div class="alert alert-warning w-100 mb-2" role="status">
+                            Na decyzję czeka @PendingTeamsText(), w tym opłaconych: @paidPendingTeamsCount.
+                            Przed wygenerowaniem terminarza zdecyduj o nich, bo nie wejdą do terminarza.
+                            <a href="/tournaments/@TournamentId/teams">Przejdź do zgłoszeń drużyn</a>
+                        </div>
+                    }
                     @if (confirmAction is null)
                     {
                         @if (canChangeLifecycle)
@@ -195,6 +204,9 @@ else
 
     private TournamentDetailsResponse? tournament;
     private IReadOnlyList<TeamResponse> acceptedTeams = [];
+    private int paidTeamsCount;
+    private int pendingTeamsCount;
+    private int paidPendingTeamsCount;
     private TournamentTab activeTab = TournamentTab.Info;
     private bool isLoading = true;
     // Plik generuje API (GET /api/v1/tournaments/{id}/export/{format}); odpowiedź ma nagłówek attachment, więc przeglądarka pobiera plik.
@@ -281,12 +293,28 @@ else
         }
     }
 
-    private static string ConfirmText(ManagementAction action) => action switch
+    private string ConfirmText(ManagementAction action) => action switch
     {
-        ManagementAction.Generate => "Wygenerować terminarz dla zaakceptowanych drużyn?",
-        ManagementAction.Delete => "Usunąć turniej? Tej operacji nie da się cofnąć.",
+        ManagementAction.Generate => pendingTeamsCount > 0
+            ? $"Wygenerować terminarz dla zaakceptowanych drużyn? Oczekujące zgłoszenia ({PendingTeamsText()}) nie wejdą do terminarza."
+            : "Wygenerować terminarz dla zaakceptowanych drużyn?",
+        ManagementAction.Delete => paidTeamsCount > 0
+            ? $"Liczba drużyn z opłaconym wpisowym: {paidTeamsCount}. Wpłaty zostaną zwrócone przez PayPal, zanim turniej zostanie usunięty."
+            : "Usunąć turniej? Tej operacji nie da się cofnąć.",
         _ => string.Empty
     };
+
+    // Polska odmiana: 1 zgłoszenie, 2–4 zgłoszenia, 5+ zgłoszeń (z wyjątkiem 12–14).
+    private string PendingTeamsText()
+    {
+        var n = pendingTeamsCount;
+        var lastTwo = n % 100;
+        var lastDigit = n % 10;
+        var word = n == 1 ? "zgłoszenie"
+            : lastDigit is >= 2 and <= 4 && lastTwo is not (>= 12 and <= 14) ? "zgłoszenia"
+            : "zgłoszeń";
+        return $"{n} {word}";
+    }
 
     // Tabela dla ligi i grup, drabinka dla pucharu i grup + pucharu.
     private IReadOnlyList<TournamentTab> Tabs
@@ -316,9 +344,17 @@ else
         tournament = await TournamentApi.GetTournamentAsync(TournamentId);
 
         var teams = await TeamApi.GetTeamsAsync(TournamentId);
+        paidTeamsCount = (teams ?? Array.Empty<TeamResponse>()).Count(t => t.PaymentStatus == TeamPaymentStatus.Paid);
         acceptedTeams = (teams ?? Array.Empty<TeamResponse>())
             .Where(t => t.Status == TeamRegistrationStatus.Accepted)
             .ToList();
+
+        // Zgłoszenia czekające na decyzję nie wejdą do terminarza, więc organizator musi je widzieć przed generowaniem.
+        var pendingTeams = (teams ?? Array.Empty<TeamResponse>())
+            .Where(t => t.Status == TeamRegistrationStatus.Pending)
+            .ToList();
+        pendingTeamsCount = pendingTeams.Count;
+        paidPendingTeamsCount = pendingTeams.Count(t => t.PaymentStatus == TeamPaymentStatus.Paid);
 
         isLoading = false;
     }
