@@ -145,6 +145,16 @@ public class TeamsController : ControllerBase
             });
         }
 
+        if (team.Status == Domain.Enums.TeamRegistrationStatus.Withdrawn)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Zgłoszenie wycofane",
+                Detail = "Kapitan wycofał to zgłoszenie, nie można go zaakceptować."
+            });
+        }
+
         // W płatnym turnieju akceptujemy tylko opłacone zgłoszenia (KAN-306)
         if (tournament.HasEntryFee && !team.IsPaid && team.Status != Domain.Enums.TeamRegistrationStatus.Accepted)
         {
@@ -251,9 +261,89 @@ public class TeamsController : ControllerBase
             });
         }
 
+        if (team.Status == Domain.Enums.TeamRegistrationStatus.Withdrawn)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Zgłoszenie wycofane",
+                Detail = "Kapitan już wycofał to zgłoszenie."
+            });
+        }
+
         // Opłacone zgłoszenie: najpierw zwrot w PayPalu (KAN-308). Gdy PayPal odmówi (502), zgłoszenie zostaje bez zmian
         await _payments.RefundAsync(team, cancellationToken);
         team.Reject();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Ok(await ToTeamResponseAsync(team, tournament));
+    }
+
+    /// <summary>
+    /// Wycofuje zgłoszenie drużyny (kapitan, KAN-367). Dozwolone przed startem turnieju, gdy zgłoszenie jest oczekujące
+    /// albo zaakceptowane. Opłacone wpisowe wraca przez PayPal; gdy PayPal odmówi (502), zgłoszenie zostaje bez zmian.
+    /// </summary>
+    [HttpPatch("{id:guid}/withdraw")]
+    [Authorize]
+    [ProducesResponseType(typeof(TeamResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> WithdrawTeam(Guid id, CancellationToken cancellationToken)
+    {
+        var team = await _unitOfWork.Teams.GetWithPlayersAsync(id, cancellationToken);
+        if (team is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Nie znaleziono drużyny",
+                Detail = $"Drużyna o identyfikatorze '{id}' nie istnieje."
+            });
+        }
+
+        var tournament = await _unitOfWork.Tournaments.GetWithDetailsAsync(team.TournamentId, cancellationToken);
+        if (tournament is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound,
+                Title = "Nie znaleziono turnieju",
+                Detail = "Turniej powiązany z tą drużyną nie istnieje."
+            });
+        }
+
+        var authorization = await _authorizationService.AuthorizeAsync(User, team, Policies.WithdrawTeam);
+        if (!authorization.Succeeded)
+        {
+            return Forbid();
+        }
+
+        if (tournament.IsStarted)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Operacja niedozwolona",
+                Detail = "Nie można wycofać zgłoszenia w rozpoczętym turnieju."
+            });
+        }
+
+        if (!team.CanBeWithdrawn)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Operacja niedozwolona",
+                Detail = "Zgłoszenie zostało już odrzucone lub wycofane."
+            });
+        }
+
+        // Opłacone wpisowe wraca najpierw (KAN-308); gdy PayPal odmówi, wyjątek zostawia zgłoszenie bez zmian
+        await _payments.RefundAsync(team, cancellationToken);
+        team.Withdraw();
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Ok(await ToTeamResponseAsync(team, tournament));
@@ -299,7 +389,10 @@ public class TeamsController : ControllerBase
             return Ok(Array.Empty<TeamResponse>());
         }
 
-        var teams = await _unitOfWork.Teams.GetByTournamentIdAsync(tournamentId, cancellationToken);
+        // Wycofane zgłoszenie znika z listy uczestników (KAN-367); zostaje widoczne u kapitana w „Moje drużyny”
+        var teams = (await _unitOfWork.Teams.GetByTournamentIdAsync(tournamentId, cancellationToken))
+            .Where(t => t.Status != Domain.Enums.TeamRegistrationStatus.Withdrawn)
+            .ToList();
         var isOrganizer = await IsOrganizerAsync(tournament);
         var userId = CurrentUserId();
 

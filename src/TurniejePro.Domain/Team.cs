@@ -138,6 +138,25 @@ public class Team
         Status = TeamRegistrationStatus.Pending;
     }
 
+    /// <summary>Czy kapitan może jeszcze wycofać zgłoszenie: oczekujące albo zaakceptowane (KAN-367).</summary>
+    public bool CanBeWithdrawn => Status is TeamRegistrationStatus.Pending or TeamRegistrationStatus.Accepted;
+
+    /// <summary>Czy zgłoszenie nie zajmuje już miejsca w turnieju: odrzucone albo wycofane.</summary>
+    public bool IsOutOfRegistration => Status is TeamRegistrationStatus.Rejected or TeamRegistrationStatus.Withdrawn;
+
+    /// <summary>
+    /// Wycofuje zgłoszenie na prośbę kapitana (KAN-367). Wpisowe trzeba zwrócić wcześniej (<c>TeamPaymentService.RefundAsync</c>).
+    /// </summary>
+    public void Withdraw()
+    {
+        if (!CanBeWithdrawn)
+        {
+            throw new BusinessRuleException("Zgłoszenie zostało już odrzucone lub wycofane.");
+        }
+
+        Status = TeamRegistrationStatus.Withdrawn;
+    }
+
     public Player AddPlayer(string fullName, int? jerseyNumber = null)
     {
         if (string.IsNullOrWhiteSpace(fullName))

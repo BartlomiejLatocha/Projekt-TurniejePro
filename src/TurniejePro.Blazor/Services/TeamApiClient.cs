@@ -108,6 +108,12 @@ public sealed class TeamApiClient(HttpClient http)
         SendDecisionAsync($"api/v1/teams/{teamId}/reject", accessToken, cancellationToken);
 
     /// <summary>
+    /// Wycofuje zgłoszenie drużyny przed startem (KAN-367). Wymaga tokenu kapitana. Opłacone wpisowe wraca przez PayPal.
+    /// </summary>
+    public Task<TeamRegistrationResult> WithdrawTeamAsync(Guid teamId, string accessToken, CancellationToken cancellationToken = default) =>
+        SendDecisionAsync($"api/v1/teams/{teamId}/withdraw", accessToken, cancellationToken);
+
+    /// <summary>
     /// Pobiera drużynę wraz ze składem (publiczny endpoint). Przy błędzie zwraca null.
     /// Kapitan dostaje e-mail i ID kapitana tylko z własnym tokenem (KAN-348).
     /// </summary>

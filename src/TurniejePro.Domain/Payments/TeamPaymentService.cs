@@ -149,9 +149,9 @@ public class TeamPaymentService
             throw new BusinessRuleException("Turniej już się rozpoczął, opłaty wpisowe nie są przyjmowane.");
         }
 
-        if (team.Status == TeamRegistrationStatus.Rejected)
+        if (team.IsOutOfRegistration)
         {
-            throw new BusinessRuleException("Zgłoszenie zostało odrzucone, nie można go opłacić.");
+            throw new BusinessRuleException("Zgłoszenie zostało odrzucone albo wycofane, nie można go opłacić.");
         }
 
         if (team.IsPaid)

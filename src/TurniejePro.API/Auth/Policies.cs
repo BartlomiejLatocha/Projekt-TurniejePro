@@ -24,4 +24,10 @@ public static class Policies
     /// drużynę). Sprawdzana w kontrolerze przez <c>IAuthorizationService.AuthorizeAsync(User, team, Policies.PayEntryFee)</c>.
     /// </summary>
     public const string PayEntryFee = "PayEntryFee";
+
+    /// <summary>
+    /// Polityka zasobowa dla wycofania zgłoszenia (KAN-367): tylko kapitan drużyny. Organizator wycofuje
+    /// zgłoszenie przez odrzucenie, a nie w imieniu kapitana.
+    /// </summary>
+    public const string WithdrawTeam = "WithdrawTeam";
 }
