@@ -136,10 +136,10 @@ Przy każdym starcie API (w każdym środowisku) stosuje migracje bazy i tworzy 
 W środowisku **Development** API może dodatkowo utworzyć konto testowego organizatora. Adres e-mail jest w `appsettings.Development.json` (`organizer@example.com`), a hasło ustawiasz w User Secrets:
 
 ```bash
-dotnet user-secrets set "DevSeed:OrganizerPassword" "<hasło-min-6-znaków-z-cyfrą>" --project src/TurniejePro.API
+dotnet user-secrets set "DevSeed:OrganizerPassword" "<hasło: min. 8 znaków, wielka i mała litera, cyfra>" --project src/TurniejePro.API
 ```
 
-Bez tego hasła konto nie powstaje, a w logach pojawia się ostrzeżenie. Poza środowiskiem Development konto testowe nigdy nie jest tworzone.
+Bez tego hasła konto nie powstaje, a w logach pojawia się ostrzeżenie. Hasło musi spełniać politykę haseł (zob. [docs/authorization.md](docs/authorization.md#polityka-haseł)); słabsze hasło też kończy się ostrzeżeniem w logach z listą brakujących wymagań. Poza środowiskiem Development konto testowe nigdy nie jest tworzone.
 
 Dodatkowo w środowisku **Development** (gdy `DevSeed:SeedDemoData` ma wartość `true` w `appsettings.Development.json` i baza nie zawiera jeszcze turniejów) API zasila bazę przykładowymi danymi demo: jednym turniejem ligowym i jednym pucharowym z zaakceptowanymi drużynami, zawodnikami, terminarzem oraz częściowymi wynikami. Poza środowiskiem Development dane demo nie są tworzone.
 

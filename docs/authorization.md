@@ -201,6 +201,25 @@ Turnieje i drużyny są publiczne, więc dla cudzego zasobu zwracamy `403`, a ni
 
 Przy logowaniu „nie ma takiego użytkownika” i „złe hasło” zwracają **ten sam** `401`, żeby nie ujawniać, które adresy e-mail mają konta.
 
+## Polityka haseł
+
+Wymagania hasła przy rejestracji (`AddIdentityCore` w `src/TurniejePro.Data/DependencyInjection.cs`):
+
+| Wymaganie | Wartość |
+|---|---|
+| Długość | od 8 do 100 znaków (`RequiredLength = 8`, a w `RegisterRequest` `StringLength(100, MinimumLength = 8)`) |
+| Wielka litera | wymagana, tylko `A–Z` (Identity nie liczy polskich liter, np. `Ż`) |
+| Mała litera | wymagana, tylko `a–z` |
+| Cyfra | wymagana |
+| Znak specjalny | niewymagany |
+
+- **Błędy:** rejestracja ze słabym hasłem daje `400` z `ValidationProblemDetails`. W `errors` jest **każde** niespełnione wymaganie: kluczem jest angielski kod Identity (np. `PasswordRequiresUpper`), a wartością komunikat po polsku. Za krótkie hasło odrzuca już walidacja modelu (klucz `Password`, „Hasło musi mieć od 8 do 100 znaków.”).
+- **Komunikaty:** wszystkie błędy Identity są po polsku (`PolishIdentityErrorDescriber`), kody zostają angielskie, bo polegają na nich front i testy. Test pilnuje, żeby żaden komunikat nie został po angielsku.
+- **Istniejące konta:** polityka działa przy zakładaniu konta. Konta założone wcześniej logują się dalej starym hasłem.
+- **Adres e-mail jako nazwa użytkownika:** nazwa użytkownika to adres e-mail, a Identity domyślnie dopuszcza w niej tylko litery bez polskich znaków, cyfry i `- . _ @ +`. Adres z polskimi literami (np. `łukasz@…`) daje `400` z kodem `InvalidUserName`.
+- **Konto testowe organizatora:** hasło `DevSeed:OrganizerPassword` też musi spełniać politykę, inaczej konto nie powstaje, a w logach jest ostrzeżenie z listą wymagań.
+- **Testy:** `tests/TurniejePro.Tests/PasswordPolicyTests.cs` i przypadki pojedynczych wymagań w `AuthIntegrationTests.cs`.
+
 ## Limit prób logowania i rejestracji
 
 `POST /api/v1/auth/login` i `POST /api/v1/auth/register` mają limit żądań z jednego adresu IP (polityka `auth`, `[EnableRateLimiting(RateLimitPolicies.Auth)]`, kod w `src/TurniejePro.API/Auth/AuthRateLimiting.cs`). Chroni to przed zgadywaniem haseł i masowym zakładaniem kont.
@@ -271,3 +290,4 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | 14.11.2026 | Podgląd, eksport i statystyki są publiczne, także bez logowania | KAN-278 |
 | 14.11.2026 | Dla cudzego zasobu zwracamy `403`, a nie `404` | KAN-278 |
 | 11.12.2026 | Limit prób logowania i rejestracji na adres IP (10 na minutę, `429`); adres przeglądarki z Blazora w `X-Forwarded-For`, zaufany tylko od loopback | KAN-350 |
+| 11.12.2026 | Polityka haseł: min. 8 znaków, wielka i mała litera, cyfra; wszystkie błędy Identity po polsku | KAN-351 |
