@@ -154,7 +154,7 @@ public class TeamWithdrawalIntegrationTests(CustomWebApplicationFactory factory)
         var (tournamentId, teamId) = await SetupAsync(entryFee: 0m);
         AuthenticateAs(CaptainId);
         Assert.Equal(HttpStatusCode.OK, (await Client.PatchAsync($"/api/v1/teams/{teamId}/withdraw", null)).StatusCode);
-        UseToken(null);
+        AuthenticateAs(OrganizerId);
 
         var tournament = await Client.GetFromJsonAsync<TournamentDetailsResponse>($"/api/v1/tournaments/{tournamentId}");
 

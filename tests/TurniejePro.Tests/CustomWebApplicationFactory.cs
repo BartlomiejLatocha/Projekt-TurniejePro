@@ -89,10 +89,10 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
             if (!db.Tournaments.Any(t => t.Id == Guid.Empty))
             {
-                // Bezpośrednie wstawienie SQL omija nadpisywanie Guid.Empty przez EF Core
+                // Bezpośrednie wstawienie SQL omija nadpisywanie Guid.Empty przez EF Core (Status = 1: RegistrationOpen)
                 db.Database.ExecuteSqlRaw(@"
                     INSERT INTO Tournaments (Id, Name, Discipline, Format, StartsAt, MaxTeams, Status)
-                    VALUES ('00000000-0000-0000-0000-000000000000', 'Turniej Testowy', 'E-Sport', 0, '2026-01-01 00:00:00', 16, 0);
+                    VALUES ('00000000-0000-0000-0000-000000000000', 'Turniej Testowy', 'E-Sport', 0, '2026-01-01 00:00:00', 16, 1);
                 ");
             }
         }

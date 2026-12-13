@@ -33,13 +33,17 @@ public class FractionalScoringIntegrationTests : IClassFixture<CustomWebApplicat
     [Fact]
     public async Task Create_WithHalfPointForDraw_SavesAndReturnsIt()
     {
-        var response = await CreateAsync(new ScoringRulesRequest(1, 0.5m, 0, true));
+        var (response, token) = await CreateWithTokenAsync(new ScoringRulesRequest(1, 0.5m, 0, true));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var created = await response.Content.ReadFromJsonAsync<TournamentDetailsResponse>();
         Assert.Equal(new ScoringRulesRequest(1, 0.5m, 0, true), created!.ScoringRules);
 
-        var reloaded = await _client.GetFromJsonAsync<TournamentDetailsResponse>($"/api/v1/tournaments/{created.Id}");
+        using var get = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/tournaments/{created.Id}");
+        get.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var reloadedResponse = await _client.SendAsync(get);
+        reloadedResponse.EnsureSuccessStatusCode();
+        var reloaded = await reloadedResponse.Content.ReadFromJsonAsync<TournamentDetailsResponse>();
         Assert.Equal(0.5m, reloaded!.ScoringRules.PointsForDraw);
     }
 
@@ -81,6 +85,12 @@ public class FractionalScoringIntegrationTests : IClassFixture<CustomWebApplicat
 
     private async Task<HttpResponseMessage> CreateAsync(ScoringRulesRequest scoring)
     {
+        var (response, _) = await CreateWithTokenAsync(scoring);
+        return response;
+    }
+
+    private async Task<(HttpResponseMessage Response, string Token)> CreateWithTokenAsync(ScoringRulesRequest scoring)
+    {
         var token = _tokenService.CreateToken(Guid.NewGuid(), "org@example.com", [Roles.User]).AccessToken;
         using var message = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tournaments")
         {
@@ -88,7 +98,7 @@ public class FractionalScoringIntegrationTests : IClassFixture<CustomWebApplicat
                 "Turniej szachowy", "chess", TournamentFormat.League, DateTimeOffset.UtcNow.AddDays(7), 8, scoring))
         };
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return await _client.SendAsync(message);
+        return (await _client.SendAsync(message), token);
     }
 
     private async Task<Guid> SeedChessTournamentWithDrawAsync()

@@ -145,6 +145,7 @@ public class TournamentExportParityTests(CustomWebApplicationFactory factory) : 
             final.SetResult(4, 2);
         }
 
+        tournament.Start();
         db.Tournaments.Add(tournament);
         db.Teams.AddRange(turtles, eagles, falcons, owls, new Team("Oczekuje na akceptację", tournament.Id));
         db.Matches.AddRange(final, second, first);
