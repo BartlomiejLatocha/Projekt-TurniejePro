@@ -6,6 +6,7 @@
 @using TurniejePro.Contracts.Matches
 @using TurniejePro.Contracts.Payments
 @using TurniejePro.Contracts.Tournaments
+@implements IDisposable
 @inject TournamentApiClient TournamentApi
 @inject TeamApiClient TeamApi
 @inject AuthSession Session
@@ -360,9 +361,37 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        tournament = await TournamentApi.GetTournamentAsync(TournamentId);
+        Session.Changed += OnSessionChanged;
+        await LoadAsync();
+    }
 
-        var teams = await TeamApi.GetTeamsAsync(TournamentId);
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+
+    private void OnSessionChanged()
+    {
+        // Po przywróceniu sesji organizator może zobaczyć swój szkic turnieju (KAN-349)
+        InvokeAsync(async () =>
+        {
+            await LoadAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadAsync()
+    {
+        var accessToken = Session.Current?.AccessToken;
+        tournament = await TournamentApi.GetTournamentAsync(TournamentId, accessToken);
+        if (tournament is null)
+        {
+            acceptedTeams = [];
+            paidTeamsCount = 0;
+            pendingTeamsCount = 0;
+            paidPendingTeamsCount = 0;
+            isLoading = false;
+            return;
+        }
+
+        var teams = await TeamApi.GetTeamsAsync(TournamentId, accessToken);
         paidTeamsCount = (teams ?? Array.Empty<TeamResponse>()).Count(t => t.PaymentStatus == TeamPaymentStatus.Paid);
         acceptedTeams = (teams ?? Array.Empty<TeamResponse>())
             .Where(t => t.Status == TeamRegistrationStatus.Accepted)

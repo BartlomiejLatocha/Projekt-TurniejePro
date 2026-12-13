@@ -126,8 +126,32 @@ else
     protected override async Task OnInitializedAsync()
     {
         Session.Changed += OnSessionChanged;
+        await LoadAsync();
+    }
 
-        tournament = await TournamentApi.GetTournamentAsync(TournamentId);
+    public void Dispose() => Session.Changed -= OnSessionChanged;
+
+    private void OnSessionChanged()
+    {
+        // Po przywróceniu sesji dociągamy szkic turnieju z tokenem organizatora (KAN-349)
+        InvokeAsync(async () =>
+        {
+            if (tournament is null && Session.Current?.AccessToken is not null)
+            {
+                await LoadAsync();
+            }
+            else
+            {
+                UpdateAccess();
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadAsync()
+    {
+        tournament = await TournamentApi.GetTournamentAsync(TournamentId, Session.Current?.AccessToken);
         if (tournament is not null)
         {
             model = new TournamentEditForm
@@ -147,14 +171,6 @@ else
 
         UpdateAccess();
         isLoading = false;
-    }
-
-    public void Dispose() => Session.Changed -= OnSessionChanged;
-
-    private void OnSessionChanged()
-    {
-        UpdateAccess();
-        InvokeAsync(StateHasChanged);
     }
 
     private void UpdateAccess() => canEdit = Session.IsOwner(tournament?.OrganizerId);

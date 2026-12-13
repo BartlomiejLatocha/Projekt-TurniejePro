@@ -277,12 +277,28 @@ public sealed class TournamentApiClient(HttpClient http)
 
     /// <summary>
     /// Zwraca szczegóły turnieju (w tym liczbę zgłoszonych drużyn). Przy błędzie zwraca null.
+    /// Z tokenem organizatora lub admina zwraca także szkic turnieju (KAN-349).
     /// </summary>
-    public async Task<TournamentDetailsResponse?> GetTournamentAsync(Guid tournamentId, CancellationToken cancellationToken = default)
+    public async Task<TournamentDetailsResponse?> GetTournamentAsync(
+        Guid tournamentId,
+        string? accessToken = null,
+        CancellationToken cancellationToken = default)
     {
+        using var message = new HttpRequestMessage(HttpMethod.Get, $"api/v1/tournaments/{tournamentId}");
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
+
         try
         {
-            return await http.GetFromJsonAsync<TournamentDetailsResponse>($"api/v1/tournaments/{tournamentId}", cancellationToken);
+            using var response = await http.SendAsync(message, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content.ReadFromJsonAsync<TournamentDetailsResponse>(cancellationToken);
         }
         catch (HttpRequestException)
         {
