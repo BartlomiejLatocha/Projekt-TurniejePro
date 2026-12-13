@@ -64,16 +64,29 @@ public class TournamentsController : ControllerBase
 
         if (tournament is null)
         {
-            return NotFound(new ProblemDetails
+            return TournamentNotFound(id);
+        }
+
+        // Szkic turnieju jest prywatny (KAN-349): nie ujawniamy nawet jego istnienia osobom postronnym
+        if (tournament.Status == Domain.Enums.TournamentStatus.Draft)
+        {
+            var authorization = await _authorizationService.AuthorizeAsync(User, tournament, Policies.ManageTournament);
+            if (!authorization.Succeeded)
             {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Nie znaleziono turnieju",
-                Detail = $"Turniej o identyfikatorze '{id}' nie istnieje."
-            });
+                return TournamentNotFound(id);
+            }
         }
 
         return Ok(tournament.ToDetailsResponse());
     }
+
+    private NotFoundObjectResult TournamentNotFound(Guid id) =>
+        NotFound(new ProblemDetails
+        {
+            Status = StatusCodes.Status404NotFound,
+            Title = "Nie znaleziono turnieju",
+            Detail = $"Turniej o identyfikatorze '{id}' nie istnieje."
+        });
 
     /// <summary>
     /// Tworzy nowy turniej (wymaga roli Organizatora).

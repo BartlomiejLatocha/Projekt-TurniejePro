@@ -153,9 +153,13 @@ public class RepositoryTests : IDisposable
 
         for (int i = 1; i <= 5; i++)
         {
-            context.Tournaments.Add(new Tournament($"Mistrzostwa {i}", "Esport", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddHours(i), 8));
+            var t = new Tournament($"Mistrzostwa {i}", "Esport", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddHours(i), 8);
+            t.OpenRegistration();
+            context.Tournaments.Add(t);
         }
-        context.Tournaments.Add(new Tournament("Turniej Szachowy", "Szachy", TournamentFormat.League, DateTimeOffset.UtcNow, 8));
+        var chess = new Tournament("Turniej Szachowy", "Szachy", TournamentFormat.League, DateTimeOffset.UtcNow, 8);
+        chess.OpenRegistration();
+        context.Tournaments.Add(chess);
         await context.SaveChangesAsync();
 
         var (items, totalCount) = await repository.GetPagedAsync(1, 3, "esport");
@@ -163,6 +167,29 @@ public class RepositoryTests : IDisposable
         Assert.Equal(5, totalCount);
         Assert.Equal(3, items.Count);
         Assert.All(items, t => Assert.Equal("Esport", t.Discipline));
+    }
+
+    [Fact]
+    public async Task TournamentRepository_GetPagedAsync_ShouldExcludeDraftTournaments()
+    {
+        await using var context = new TurniejeProDbContext(_options);
+        var repository = new TournamentRepository(context);
+
+        var draft = new Tournament("Ukryty Szkic", "Esport", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(1), 8);
+        var open = new Tournament("Otwarty Turniej", "Esport", TournamentFormat.Cup, DateTimeOffset.UtcNow.AddDays(1), 8);
+        open.OpenRegistration();
+
+        context.Tournaments.AddRange(draft, open);
+        await context.SaveChangesAsync();
+
+        var (allItems, allTotal) = await repository.GetPagedAsync(1, 10);
+        var (searchItems, searchTotal) = await repository.GetPagedAsync(1, 10, "Szkic");
+
+        Assert.Equal(1, allTotal);
+        Assert.Single(allItems);
+        Assert.Equal(open.Id, allItems[0].Id);
+        Assert.Equal(0, searchTotal);
+        Assert.Empty(searchItems);
     }
 
     [Fact]

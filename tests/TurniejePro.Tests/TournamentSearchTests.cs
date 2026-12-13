@@ -107,6 +107,19 @@ public class TournamentSearchTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Empty(page.Items);
     }
 
+    [Fact]
+    public async Task Search_ExcludesDraftTournaments()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TurniejeProDbContext>();
+            db.Tournaments.Add(new Tournament($"Szkic {_tag}", "football", DomainFormat.League, DateTimeOffset.UtcNow.AddDays(10), 8, null));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.DoesNotContain($"Szkic {_tag}", await SearchAsync($"Szkic {_tag}"));
+    }
+
     // --- Normalizacja ---
 
     [Theory]
@@ -141,7 +154,9 @@ public class TournamentSearchTests : IClassFixture<CustomWebApplicationFactory>
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TurniejeProDbContext>();
-        db.Tournaments.Add(new Tournament(name, discipline, DomainFormat.League, DateTimeOffset.UtcNow.AddDays(10), 8, null));
+        var tournament = new Tournament(name, discipline, DomainFormat.League, DateTimeOffset.UtcNow.AddDays(10), 8, null);
+        tournament.OpenRegistration();
+        db.Tournaments.Add(tournament);
         await db.SaveChangesAsync();
         return name;
     }

@@ -37,7 +37,10 @@ public class TournamentDescriptionIntegrationTests : IClassFixture<CustomWebAppl
 
         Assert.Equal("Hala MOSiR, start o 10:00.\nNagrody: puchary.", created.Description);
 
-        var details = await _client.GetFromJsonAsync<TournamentDetailsResponse>($"/api/v1/tournaments/{created.Id}");
+        using var get = Authorized(HttpMethod.Get, $"/api/v1/tournaments/{created.Id}", Owner);
+        using var getResponse = await _client.SendAsync(get);
+        getResponse.EnsureSuccessStatusCode();
+        var details = await getResponse.Content.ReadFromJsonAsync<TournamentDetailsResponse>();
         Assert.Equal(created.Description, details!.Description);
     }
 

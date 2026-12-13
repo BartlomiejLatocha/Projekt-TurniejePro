@@ -145,9 +145,10 @@ else
 
     private async Task LoadAsync()
     {
-        tournament = await TournamentApi.GetTournamentAsync(TournamentId);
+        var accessToken = Session.Current?.AccessToken;
+        tournament = await TournamentApi.GetTournamentAsync(TournamentId, accessToken);
         UpdateAccess();
-        teams = await TeamApi.GetTeamsAsync(TournamentId, Session.Current?.AccessToken);
+        teams = await TeamApi.GetTeamsAsync(TournamentId, accessToken);
     }
 
     private async Task DecideAsync(TeamResponse team, bool accept)

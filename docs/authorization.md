@@ -124,7 +124,7 @@ Stan docelowy dla istniejących endpointów. Nowy endpoint dopisujemy do tej tab
 | `GET /api/v1/auth/me` | `Authenticated` |
 | `GET /api/v1/me/tournaments`, `GET /api/v1/me/teams` | `Authenticated` (każdy widzi tylko swoje: `OrganizerId` / `CaptainId` równe `sub`, także admin) |
 | `GET /api/v1/health` | `AllowAnonymous` |
-| `GET /api/v1/tournaments`, `GET /api/v1/tournaments/{id}` | `AllowAnonymous` |
+| `GET /api/v1/tournaments`, `GET /api/v1/tournaments/{id}` | `AllowAnonymous` (szkice w `Draft` ukryte: nie trafiają na listę, a w szczegółach `404`, widoczne tylko dla organizatora i `Admin`) |
 | `POST /api/v1/tournaments` | `CreateTournament` |
 | `PUT /api/v1/tournaments/{id}`, `DELETE /api/v1/tournaments/{id}` | `ManageTournament` |
 | `POST /api/v1/teams` | `RegisterTeam` |
@@ -326,3 +326,4 @@ Na dzień przyjęcia dokumentu kod realizuje jeszcze stary model ról globalnych
 | 11.12.2026 | Refresh token z rotacją; 60 s karencji dla tokena zamienionego przy rotacji (karty przeglądarki), bez karencji po wylogowaniu | KAN-354 |
 | 11.12.2026 | Wycofanie zgłoszenia tylko przez kapitana (`WithdrawTeam`), także bez wyjątku dla admina: to decyzja drużyny, a organizator ma do dyspozycji odrzucenie | KAN-366 |
 | 11.12.2026 | `ContactEmail` i `CaptainId` drużyny tylko dla kapitana, organizatora i admina; pozostali dostają `null` | KAN-348 |
+| 13.12.2026 | Szkice turniejów (`Draft`) są prywatne: nie trafiają na listę publiczną ani do wyszukiwarki, a `GET /api/v1/tournaments/{id}` zwraca `404` poza organizatorem i `Admin` | KAN-349 |

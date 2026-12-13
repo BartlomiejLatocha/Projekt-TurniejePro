@@ -103,7 +103,7 @@ else
         Session.Changed += OnSessionChanged;
 
         team = await TeamApi.GetTeamAsync(TeamId, Session.Current?.AccessToken);
-        if (team is not null && await TournamentApi.GetTournamentAsync(team.TournamentId) is { } tournament)
+        if (team is not null && await TournamentApi.GetTournamentAsync(team.TournamentId, Session.Current?.AccessToken) is { } tournament)
         {
             MinPlayersCount = tournament.MinPlayersPerTeam;
             MaxPlayersCount = tournament.MaxPlayersPerTeam;
