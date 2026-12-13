@@ -40,7 +40,7 @@ erDiagram
         string Name "Wymagana, maks. 100 znaków"
         Guid CaptainId "Opcjonalny klucz kapitana"
         string ContactEmail "Opcjonalny e-mail, maks. 100 znaków"
-        int Status "1: Pending, 2: Accepted, 3: Rejected"
+        int Status "1: Pending, 2: Accepted, 3: Rejected, 4: Withdrawn"
         DateTimeOffset RegisteredAt "Data zgłoszenia UTC"
     }
 
