@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TurniejePro.Domain;
+using TurniejePro.Domain.Enums;
 using TurniejePro.Domain.Repositories;
 
 namespace TurniejePro.Data.Repositories;
@@ -41,7 +42,8 @@ public class TournamentRepository : Repository<Tournament>, ITournamentRepositor
         IReadOnlyCollection<string>? disciplineCodes = null,
         CancellationToken cancellationToken = default)
     {
-        var query = DbSet.AsQueryable();
+        // Szkice są prywatne dla organizatora i nie trafiają na publiczną listę ani do wyszukiwarki (KAN-349)
+        var query = DbSet.Where(t => t.Status != TournamentStatus.Draft);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -49,7 +51,7 @@ public class TournamentRepository : Repository<Tournament>, ITournamentRepositor
             // „Żubry”. Dlatego pobieramy same identyfikatory, nazwy i dyscypliny i porównujemy je w aplikacji
             // (SearchText). Przy skali projektu to kilkaset krótkich wierszy.
             var codes = disciplineCodes ?? [];
-            var candidates = await DbSet
+            var candidates = await query
                 .AsNoTracking()
                 .Select(t => new { t.Id, t.Name, t.Discipline })
                 .ToListAsync(cancellationToken);
