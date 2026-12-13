@@ -85,6 +85,15 @@ erDiagram
         string Description "Opcjonalny opis, maks. 500 znaków"
         DateTimeOffset CreatedAt "Data wygenerowania UTC"
     }
+
+    REFRESH_TOKENS {
+        Guid Id PK
+        Guid UserId "Indeksowany identyfikator użytkownika Identity"
+        string TokenHash "Unikalny skrót SHA-256 tokena, maks. 64 znaki"
+        DateTimeOffset ExpiresAt "Data wygaśnięcia tokena UTC"
+        DateTimeOffset RevokedAt "Opcjonalna data unieważnienia UTC"
+        DateTimeOffset ReplacedAt "Opcjonalna data rotacji UTC (karencja)"
+    }
 ```
 
 ---
@@ -107,3 +116,6 @@ erDiagram
    * Zgłoszenie drużyny może posiadać wiele prób płatności wpisowego (`TeamId`).
    * Usunięcie drużyny usuwa powiązane płatności (`Cascade Delete`).
    * Identyfikator zamówienia PayPal (`PayPalOrderId`) posiada indeks unikalny.
+7. **Tokeny odświeżania (`RefreshTokens`, KAN-353)**
+   * Przechowują wyłącznie skrót SHA-256 refresh tokena (`TokenHash` z indeksem unikalnym) oraz daty wygaśnięcia, unieważnienia i rotacji.
+   * Wyszukiwanie tokenów użytkownika wspiera indeks na kolumnie `UserId`.
