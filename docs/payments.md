@@ -327,6 +327,16 @@ Kryteria akceptacji epiku a testy automatyczne:
 
 Odpowiedzi PayPala o nieoczekiwanym kształcie (znalezione przy pisaniu tych testów i poprawione w tym samym zadaniu): gdy PayPal odpowie JSON-em, który nie jest obiektem (tablica, napis, liczba), polem o złym typie (np. `id` jako liczba, `purchase_units` jako obiekt) albo kwotą, której nie da się odczytać, `PayPalClient` zgłasza `PaymentProviderException`, więc API odpowiada `502`, zgłoszenie i płatność zostają bez zmian i można spróbować ponownie. Wcześniej leciał z tego zwykły wyjątek i `500`. Brak pobrania w odpowiedzi (brak `captures` albo pusta tablica) to nie błąd: zamówienie jest wtedy zgłaszane ze swoim statusem, bez kwoty i bez identyfikatora pobrania, więc serwis oznacza próbę płatności jako nieudaną (`400`) i kapitan może zapłacić jeszcze raz. Odpowiedź odmowna o dziwnym kształcie daje zwykły komunikat „PayPal odrzucił operację” bez kodu problemu.
 
+### Test E2E płatności w trybie Fake (KAN-370)
+
+`tests/TurniejePro.E2E/EntryFeePaymentTests.cs` sprawdza w przeglądarce (Playwright) płatność wpisowego w trybie `Fake`. Konta, turniej z wpisowym 50 zł i zgłoszenie drużyny powstają przez API, a w przeglądarce:
+
+1. Organizator widzi zgłoszenie jako „Nieopłacone”, a „Akceptuj” kończy się komunikatem, że kapitan musi najpierw zapłacić.
+2. Kapitan w „Moich drużynach” klika „Zapłać (tryb testowy)” i widzi „Płatność została potwierdzona” oraz „Opłacone”.
+3. Organizator po ponownym otwarciu panelu widzi „Opłacone” i akceptuje zgłoszenie.
+
+Na końcu test sprawdza w podsumowaniu wpłat, że zebrano 50 zł. Uruchamia się jak pozostałe testy E2E (README, „Testy E2E (Playwright)”).
+
 ### Jak przygotować sandbox (jedna osoba w zespole)
 
 1. Załóż darmowe konto deweloperskie na **developer.paypal.com** (wystarczy zwykłe konto PayPal).
