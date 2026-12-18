@@ -125,3 +125,7 @@ Test `tests/TurniejePro.E2E/RealtimePropagationTests.cs` uruchamia API, Blazor i
 Zmierzone czasy są w wyjściu testu (w CI: log joba `e2e`). Uruchomienie jak dla pozostałych testów E2E (README, „Testy E2E”).
 
 Test działa lokalnie, na jednej maszynie, więc nie obejmuje opóźnień sieci między serwerem a widzem.
+
+### Tabela w drugiej karcie (KAN-372)
+
+`tests/TurniejePro.E2E/LiveStandingsSecondTabTests.cs` sprawdza ten sam mechanizm tak, jak widzi go użytkownik. W jednej karcie organizator wpisuje wynik w panelu wyników (w interfejsie, nie przez API), a tabela otwarta w drugiej karcie zmienia się bez przeładowania strony. Test nie mierzy czasu, robi to test z KAN-326. Rozgrzewka działa tak samo jak tam: zanim organizator wpisze wynik, test czeka, aż druga karta pokaże dwa wyniki zapisane przez API.
