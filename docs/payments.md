@@ -237,6 +237,8 @@ W panelu organizatora („Zgłoszenia drużyn”) płatny turniej ma kolumnę �
 
 Pliki: `TeamsController.RejectTeam`, `TeamPaymentService.RefundAsync`; testy `PaymentRefundIntegrationTests.cs`, `TeamPaymentServiceTests.cs`.
 
+Test E2E (KAN-371): `tests/TurniejePro.E2E/EntryFeeRefundTests.cs`. Kapitan opłaca wpisowe przez API (tryb `Fake`), a w przeglądarce organizator odrzuca zgłoszenie w panelu „Zgłoszenia drużyn”: potwierdza okno z pytaniem o zwrot i widzi „Odrzucona” oraz „Zwrócono”. Test sprawdza też w API, że płatność ma status `Refunded`, a podsumowanie wpłat pokazuje zwrot 50 zł i zero zebranych, oraz że kapitan widzi w „Moich drużynach” odrzucone zgłoszenie ze zwróconym wpisowym.
+
 ### Wycofanie zgłoszenia przez kapitana (KAN-366, KAN-367)
 
 `PATCH /api/v1/teams/{id}/withdraw` (tylko kapitan drużyny, polityka `WithdrawTeam`) wycofuje zgłoszenie przed startem turnieju. Działa tak samo jak odrzucenie: opłacone wpisowe wraca najpierw przez PayPal (`TeamPaymentService.RefundAsync`), a dopiero potem zgłoszenie dostaje status `Withdrawn`.
